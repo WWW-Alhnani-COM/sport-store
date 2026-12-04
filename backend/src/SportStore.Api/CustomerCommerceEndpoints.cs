@@ -69,7 +69,7 @@ public static class CustomerCommerceEndpoints
             if (customer is null) return Results.Unauthorized();
             var orders = await db.Orders.AsNoTracking().Where(x => x.CustomerEmail == customer.Email)
                 .OrderByDescending(x => x.CreatedAt)
-                .Select(x => new { x.Id, x.OrderNumber, x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.Total, x.CreatedAt,
+                .Select(x => new { x.Id, x.OrderNumber, x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.DiscountAmount, x.CouponCode, x.Total, x.CreatedAt,
                     ShippingRecipientName = x.ShippingRecipientName, ShippingPhone = x.ShippingPhone, ShippingAddressLine1 = x.ShippingAddressLine1, ShippingAddressLine2 = x.ShippingAddressLine2, ShippingCity = x.ShippingCity, ShippingRegion = x.ShippingRegion, ShippingPostalCode = x.ShippingPostalCode, ShippingCountry = x.ShippingCountry, Items = x.Items.Select(i => new { i.ProductName, i.VariantName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) }).ToListAsync(ct);
             return Results.Ok(orders);
         });
@@ -231,13 +231,32 @@ public static class CustomerCommerceEndpoints
                 }
             }
             var subtotal = lines.Sum(x => x.LineTotal);
+            SportStore.Domain.Operations.DiscountCoupon? coupon = null;
+            var discountAmount = 0m;
+            if (!string.IsNullOrWhiteSpace(request.CouponCode))
+            {
+                var code = request.CouponCode.Trim().ToUpperInvariant();
+                coupon = await db.DiscountCoupons.SingleOrDefaultAsync(x => x.Code == code, ct);
+                if (coupon is null || !coupon.IsAvailable(DateTimeOffset.UtcNow, subtotal))
+                    return Results.BadRequest(new { message = "This coupon is invalid, expired or not applicable to this order." });
+                discountAmount = coupon.CalculateDiscount(subtotal);
+            }
             var settings = await db.StoreSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
             var shippingAmount = settings?.DefaultShippingFee ?? 0m;
             if (settings?.FreeShippingThreshold is decimal threshold && subtotal >= threshold) shippingAmount = 0m;
             if (shippingAmount > 0 && !string.Equals(currencies[0], settings?.DefaultCurrency, StringComparison.OrdinalIgnoreCase))
                 return Results.BadRequest(new { message = "The store shipping fee currency does not match the product currency. Contact the store administrator." });
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (coupon is not null)
+            {
+                var redeemed = await db.DiscountCoupons.Where(x => x.Id == coupon.Id && x.IsActive &&
+                    (!x.MaxRedemptions.HasValue || x.RedemptionCount < x.MaxRedemptions.Value))
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RedemptionCount, x => x.RedemptionCount + 1), ct);
+                if (redeemed == 0) return Results.Conflict(new { message = "This coupon has reached its redemption limit." });
+            }
             var order = new Order(customer.FullName, customer.Email, customer.Phone, currencies[0], subtotal, shippingAmount, lines,
-                address.RecipientName, address.Phone, address.AddressLine1, address.AddressLine2, address.City, address.Region, address.PostalCode, address.Country);
+                address.RecipientName, address.Phone, address.AddressLine1, address.AddressLine2, address.City, address.Region, address.PostalCode, address.Country,
+                discountAmount, coupon?.Code);
             foreach (var group in requested.GroupBy(x => x.ProductId))
             {
                 var product = products.Single(x => x.Id == group.Key);
@@ -253,7 +272,8 @@ public static class CustomerCommerceEndpoints
             }
             db.Orders.Add(order);
             await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/v1/account/orders", new { order.Id, order.OrderNumber, order.Status, order.PaymentStatus, order.Currency, order.Subtotal, order.Total, order.CreatedAt, order.ShippingRecipientName, order.ShippingPhone, order.ShippingAddressLine1, order.ShippingAddressLine2, order.ShippingCity, order.ShippingRegion, order.ShippingPostalCode, order.ShippingCountry });
+            await transaction.CommitAsync(ct);
+            return Results.Created($"/api/v1/account/orders", new { order.Id, order.OrderNumber, order.Status, order.PaymentStatus, order.Currency, order.Subtotal, order.ShippingAmount, order.DiscountAmount, order.CouponCode, order.Total, order.CreatedAt, order.ShippingRecipientName, order.ShippingPhone, order.ShippingAddressLine1, order.ShippingAddressLine2, order.ShippingCity, order.ShippingRegion, order.ShippingPostalCode, order.ShippingCountry });
         });
 
         return endpoints;
@@ -264,7 +284,7 @@ public static class CustomerCommerceEndpoints
     public sealed record LoginRequest(string Email, string Password);
     public sealed record ProfileRequest(string FullName, string? Phone);
     public sealed record CheckoutLine(Guid ProductId, int Quantity, Guid? VariantId = null);
-    public sealed record CheckoutRequest(List<CheckoutLine> Items, Guid? AddressId);
+    public sealed record CheckoutRequest(List<CheckoutLine> Items, Guid? AddressId, string? CouponCode = null);
     public sealed record AddressRequest(string RecipientName, string Phone, string AddressLine1, string? AddressLine2,
         string City, string? Region, string? PostalCode, string Country, bool IsDefault);
     private static string? ValidateAddress(AddressRequest request)
