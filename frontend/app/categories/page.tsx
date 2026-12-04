@@ -1,25 +1,13 @@
 "use client";
-
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
-import { StorefrontHeader } from "../../components/storefront-header";
-import { useLanguage } from "../../components/language-provider";
-
-const categories = [
-  { slug: "running", en: "Running", ar: "الجري", descriptionEn: "Shoes and essentials for every stride.", descriptionAr: "أحذية ومستلزمات لكل خطوة." },
-  { slug: "training", en: "Training", ar: "التدريب", descriptionEn: "Build strength with the right equipment.", descriptionAr: "ابنِ قوتك باستخدام المعدات المناسبة." },
-  { slug: "football", en: "Football", ar: "كرة القدم", descriptionEn: "Gear up for every moment on the pitch.", descriptionAr: "استعد لكل لحظة داخل الملعب." },
-  { slug: "outdoor", en: "Outdoor", ar: "الأنشطة الخارجية", descriptionEn: "Essentials for your next adventure.", descriptionAr: "مستلزمات مغامرتك القادمة." },
-];
-
-export default function CategoriesPage() {
-  const { language } = useLanguage();
-  const ar = language === "ar";
-  return <main className="min-h-screen bg-[#f7f7f4]"><StorefrontHeader /><div className="mx-auto max-w-[1440px] px-5 py-12 sm:px-8 lg:px-12 lg:py-20">
-    <Link href="/" className="inline-flex items-center gap-2 text-xs font-bold text-black/55 hover:text-black"><ArrowLeft size={15} />{ar ? "الرئيسية" : "Home"}</Link>
-    <p className="mt-12 text-[10px] font-extrabold uppercase tracking-[0.22em] text-[#719b3f]">{ar ? "اكتشف مجموعتنا" : "Explore our collection"}</p>
-    <h1 className="mt-4 text-5xl font-black uppercase tracking-[-0.08em] sm:text-7xl">{ar ? "كل التصنيفات." : "All categories."}</h1>
-    <p className="mt-5 max-w-xl text-sm leading-7 text-black/55">{ar ? "اختر المجال الرياضي للعثور على المعدات والمستلزمات المناسبة لك." : "Choose your sport to find the equipment and essentials that fit your goals."}</p>
-    <div className="mt-12 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{categories.map((item, index) => <Link key={item.slug} href={`/categories/${item.slug}`} className="group flex min-h-[270px] flex-col justify-between rounded-[1.6rem] bg-white p-7 transition-all hover:-translate-y-1 hover:bg-[#b7f36b]"><div className="flex items-center justify-between"><span className="font-mono text-xs text-black/40">0{index + 1}</span><span className="flex h-10 w-10 items-center justify-center rounded-full border border-black/10 transition-all group-hover:rotate-45 group-hover:bg-black group-hover:text-white"><ArrowUpRight size={17} /></span></div><div><h2 className="text-3xl font-black uppercase tracking-[-0.07em]">{ar ? item.ar : item.en}</h2><p className="mt-2 text-xs leading-6 text-black/55">{ar ? item.descriptionAr : item.descriptionEn}</p></div></Link>)}</div>
-  </div></main>;
-}
+import {useEffect,useState} from "react";
+import {ArrowUpRight,RefreshCw} from "lucide-react";
+import {StorefrontHeader} from "../../components/storefront-header";
+import {useLanguage} from "../../components/language-provider";
+type Category={id:string;name:string;nameAr?:string|null;slug:string;description?:string|null;descriptionAr?:string|null;imageUrl?:string|null;};
+const API=(process.env.NEXT_PUBLIC_API_BASE_URL||"https://sport-store-api.onrender.com").replace(/\/$/,"");
+export default function CategoriesPage(){const{language}=useLanguage();const ar=language==="ar";const[items,setItems]=useState<Category[]>([]);const[loading,setLoading]=useState(true);const[error,setError]=useState(false);
+async function load(signal?:AbortSignal){setLoading(true);setError(false);try{const r=await fetch(API+"/api/v1/categories",{signal,headers:{Accept:"application/json"},cache:"no-store"});if(!r.ok)throw new Error("Categories request failed");setItems(await r.json())}catch(e){if(e instanceof Error&&e.name==="AbortError")return;setError(true);setItems([])}finally{if(!signal?.aborted)setLoading(false)}}
+useEffect(()=>{const controller=new AbortController();load(controller.signal);return()=>controller.abort()},[]);
+return <main className="min-h-screen bg-[#f7f7f4]"><StorefrontHeader/><div className="mx-auto max-w-[1440px] px-5 py-12 sm:px-8 lg:px-12 lg:py-20"><p className="text-[10px] font-extrabold uppercase tracking-[.22em] text-[#719b3f]">{ar?"اكتشف مجموعتنا":"Explore our collection"}</p><h1 className="mt-4 text-5xl font-black uppercase tracking-[-.08em] sm:text-7xl">{ar?"كل التصنيفات.":"All categories."}</h1><p className="mt-5 max-w-xl text-sm leading-7 text-black/55">{ar?"اختر المجال الرياضي للعثور على المعدات والمستلزمات المناسبة لك.":"Choose a category to find the equipment and essentials that fit your goals."}</p>
+{error?<div className="mt-12 rounded-2xl border border-red-200 bg-white p-10 text-center"><p className="font-black">{ar?"تعذر تحميل التصنيفات":"Unable to load categories"}</p><button onClick={()=>load()} className="mt-4 inline-flex items-center gap-2 text-xs font-bold underline"><RefreshCw size={14}/>{ar?"إعادة المحاولة":"Try again"}</button></div>:loading?<div className="mt-12 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({length:4}).map((_,i)=><div key={i} className="min-h-[270px] animate-pulse rounded-[1.6rem] bg-black/5"/>)}</div>:!items.length?<div className="mt-12 rounded-2xl border border-dashed border-black/15 bg-white p-12 text-center text-sm text-black/50">{ar?"لا توجد تصنيفات متاحة حالياً.":"No categories are available yet."}</div>:<div className="mt-12 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{items.map((item,index)=><Link key={item.id} href={`/categories/${item.slug}`} className="group relative flex min-h-[270px] flex-col justify-between overflow-hidden rounded-[1.6rem] bg-white p-7 transition-all hover:-translate-y-1 hover:bg-[#b7f36b]">{item.imageUrl&&<img src={item.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-10"/>}<div className="relative flex items-center justify-between"><span className="font-mono text-xs text-black/40">{String(index+1).padStart(2,"0")}</span><span className="flex h-10 w-10 items-center justify-center rounded-full border border-black/10 transition-all group-hover:rotate-45 group-hover:bg-black group-hover:text-white"><ArrowUpRight size={17}/></span></div><div className="relative"><h2 className="text-3xl font-black uppercase tracking-[-.07em]">{ar?item.nameAr||item.name:item.name}</h2><p className="mt-2 text-xs leading-6 text-black/55">{ar?item.descriptionAr||item.description||"":item.description||item.descriptionAr||""}</p></div></Link>)}</div>}</div></main>}
