@@ -146,6 +146,8 @@ v1.MapGet("/products/{slug}", async (string slug, SportStoreDbContext db, Cancel
             x.Id, x.Name, x.NameAr, x.Slug, x.Sku, x.Description, x.DescriptionAr,
             x.ImageUrl, x.BasePrice, x.Currency, x.StockQuantity, x.IsFeatured,
             Images = db.ProductImages.Where(image => image.ProductId == x.Id).OrderBy(image => image.SortOrder).Select(image => image.Url).ToList(),
+            Variants = db.ProductVariants.Where(variant => variant.ProductId == x.Id && variant.IsActive).OrderBy(variant => variant.Name)
+                .Select(variant => new { variant.Id, variant.Name, variant.NameAr, variant.Sku, variant.Price, variant.StockQuantity }).ToList(),
             Category = x.Category == null ? null : new { x.Category.Name, x.Category.NameAr, x.Category.Slug }
         }).SingleOrDefaultAsync(cancellationToken);
     return product is null ? Results.NotFound() : Results.Ok(product);
@@ -352,7 +354,9 @@ admin.MapGet("/products", async (SportStoreDbContext db, CancellationToken ct) =
             x.Id, x.Name, x.NameAr, x.Slug, x.Sku, x.Description, x.DescriptionAr,
             x.ImageUrl, x.BasePrice, x.Currency, x.StockQuantity, x.IsFeatured, x.IsPublished,
             x.CategoryId, CategoryName = x.Category == null ? null : x.Category.Name,
-            GalleryImageUrls = db.ProductImages.Where(image => image.ProductId == x.Id).OrderBy(image => image.SortOrder).Select(image => image.Url).ToList()
+            GalleryImageUrls = db.ProductImages.Where(image => image.ProductId == x.Id).OrderBy(image => image.SortOrder).Select(image => image.Url).ToList(),
+            Variants = db.ProductVariants.Where(variant => variant.ProductId == x.Id).OrderBy(variant => variant.Name)
+                .Select(variant => new { variant.Name, variant.NameAr, variant.Sku, variant.Price, variant.StockQuantity, variant.IsActive }).ToList()
         }).ToListAsync(ct)));
 
 admin.MapPost("/products", async (ProductWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
@@ -363,15 +367,17 @@ admin.MapPost("/products", async (ProductWriteRequest request, SportStoreDbConte
         return Results.Conflict(new { message = "A product with this slug or SKU already exists." });
     if (request.CategoryId.HasValue && !await db.Categories.AnyAsync(x => x.Id == request.CategoryId && x.IsActive, ct))
         return Results.BadRequest(new { message = "Selected category is not active." });
+    var initialStock = request.Variants is { Count: > 0 } ? request.Variants.Sum(x => x.StockQuantity) : request.StockQuantity;
     var product = new SportStore.Domain.Catalog.Product(request.Name, request.Slug, request.Sku,
-        request.Description, request.BasePrice, request.Currency, request.StockQuantity, request.CategoryId);
+        request.Description, request.BasePrice, request.Currency, initialStock, request.CategoryId);
     product.Update(request.Name, request.NameAr, request.Slug, request.Sku, request.Description,
         request.DescriptionAr, request.ImageUrl, request.BasePrice, request.Currency,
-        request.StockQuantity, request.IsFeatured, request.IsPublished, request.CategoryId);
+        initialStock, request.IsFeatured, request.IsPublished, request.CategoryId);
     db.Products.Add(product);
-    if (request.StockQuantity > 0)
-        db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(product.Id, product.Name, product.Sku, request.StockQuantity, request.StockQuantity, "InitialStock", "Opening stock entered during product creation."));
+    if (initialStock > 0)
+        db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(product.Id, product.Name, product.Sku, initialStock, initialStock, "InitialStock", "Opening stock entered during product creation."));
     AddGalleryImages(db, product.Id, request.ImageUrl, request.GalleryImageUrls);
+    AddProductVariants(db, product.Id, request.Variants);
     await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/products/{product.Slug}", new { product.Id, product.Slug });
 });
@@ -386,15 +392,19 @@ admin.MapPut("/products/{id:guid}", async (Guid id, ProductWriteRequest request,
         return Results.Conflict(new { message = "A product with this slug or SKU already exists." });
     if (request.CategoryId.HasValue && !await db.Categories.AnyAsync(x => x.Id == request.CategoryId && x.IsActive, ct))
         return Results.BadRequest(new { message = "Selected category is not active." });
-    var stockDelta = request.StockQuantity - product.StockQuantity;
+    var effectiveStock = request.Variants is { Count: > 0 } ? request.Variants.Sum(x => x.StockQuantity) : request.StockQuantity;
+    var stockDelta = effectiveStock - product.StockQuantity;
     product.Update(request.Name, request.NameAr, request.Slug, request.Sku, request.Description,
         request.DescriptionAr, request.ImageUrl, request.BasePrice, request.Currency,
-        request.StockQuantity, request.IsFeatured, request.IsPublished, request.CategoryId);
+        effectiveStock, request.IsFeatured, request.IsPublished, request.CategoryId);
     if (stockDelta != 0)
-        db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(product.Id, product.Name, product.Sku, stockDelta, request.StockQuantity, "AdminEdit", "Stock changed from product editor."));
+        db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(product.Id, product.Name, product.Sku, stockDelta, effectiveStock, "AdminEdit", "Stock changed from product editor."));
     var previousImages = await db.ProductImages.Where(x => x.ProductId == product.Id).ToListAsync(ct);
     db.ProductImages.RemoveRange(previousImages);
     AddGalleryImages(db, product.Id, request.ImageUrl, request.GalleryImageUrls);
+    var previousVariants = await db.ProductVariants.Where(x => x.ProductId == product.Id).ToListAsync(ct);
+    db.ProductVariants.RemoveRange(previousVariants);
+    AddProductVariants(db, product.Id, request.Variants);
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 });
@@ -482,6 +492,14 @@ app.MapCustomerCommerce();
 
 app.Run();
 
+static void AddProductVariants(SportStoreDbContext db, Guid productId, List<ProductVariantWriteRequest>? variants)
+{
+    if (variants is null) return;
+    foreach (var variant in variants)
+        db.ProductVariants.Add(new SportStore.Domain.Catalog.ProductVariant(productId, variant.Name, variant.NameAr,
+            variant.Sku, variant.Price, variant.StockQuantity, variant.IsActive));
+}
+
 static void AddGalleryImages(SportStoreDbContext db, Guid productId, string? primaryImageUrl, List<string>? galleryImageUrls)
 {
     var urls = (galleryImageUrls ?? new List<string>())
@@ -506,6 +524,11 @@ static Dictionary<string, string[]>? ValidateProduct(ProductWriteRequest request
     if (request.StockQuantity < 0) errors["stockQuantity"] = new[] { "Stock cannot be negative." };
     if (string.IsNullOrWhiteSpace(request.Currency) || request.Currency.Length != 3) errors["currency"] = new[] { "Currency must be a 3-letter ISO code." };
     if (request.GalleryImageUrls is { Count: > 10 }) errors["galleryImageUrls"] = new[] { "A product can have at most 10 additional images." };
+    if (request.Variants is { Count: > 30 }) errors["variants"] = new[] { "A product can have at most 30 variants." };
+    if (request.Variants is not null && request.Variants.Any(v => string.IsNullOrWhiteSpace(v.Name) || v.Name.Length > 180 || string.IsNullOrWhiteSpace(v.Sku) || v.Sku.Length > 80 || v.Price < 0 || v.StockQuantity < 0))
+        errors["variants"] = new[] { "Each variant requires a name, SKU, non-negative price and stock." };
+    if (request.Variants is not null && request.Variants.Select(v => v.Sku.Trim().ToUpperInvariant()).Distinct().Count() != request.Variants.Count)
+        errors["variants"] = new[] { "Variant SKUs must be unique within the product." };
     if (request.GalleryImageUrls is not null && request.GalleryImageUrls.Any(url => string.IsNullOrWhiteSpace(url) || url.Length > 2048 || !Uri.TryCreate(url, UriKind.Absolute, out var parsed) || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)))
         errors["galleryImageUrls"] = new[] { "Gallery images must be valid HTTP or HTTPS URLs." };
     return errors.Count == 0 ? null : errors;
@@ -514,7 +537,8 @@ static Dictionary<string, string[]>? ValidateProduct(ProductWriteRequest request
 public sealed record ProductWriteRequest(
     string Name, string? NameAr, string Slug, string Sku, string Description, string? DescriptionAr,
     string? ImageUrl, decimal BasePrice, string Currency, int StockQuantity,
-    bool IsFeatured, bool IsPublished, Guid? CategoryId, List<string>? GalleryImageUrls = null);
+    bool IsFeatured, bool IsPublished, Guid? CategoryId, List<string>? GalleryImageUrls = null, List<ProductVariantWriteRequest>? Variants = null);
+public sealed record ProductVariantWriteRequest(string Name, string? NameAr, string Sku, decimal Price, int StockQuantity, bool IsActive = true);
 
 public sealed record InventoryAdjustmentRequest(Guid ProductId, int QuantityChange, string Reason, string? Note);
 public sealed record OrderStatusRequest(string Status);
