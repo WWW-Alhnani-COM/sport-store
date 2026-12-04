@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SportStore.Infrastructure;
+using SportStore.Api;
 using SportStore.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -245,6 +246,8 @@ admin.MapPut("/orders/{id:guid}/status", async (Guid id, OrderStatusRequest requ
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 });
+
+app.MapCustomerCommerce();
 
 app.Run();
 
