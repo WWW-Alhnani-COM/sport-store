@@ -82,6 +82,14 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.Property(x => x.CustomerName).HasMaxLength(180).IsRequired();
             entity.Property(x => x.CustomerEmail).HasMaxLength(254);
             entity.Property(x => x.CustomerPhone).HasMaxLength(40);
+            entity.Property(x => x.ShippingRecipientName).HasMaxLength(180);
+            entity.Property(x => x.ShippingPhone).HasMaxLength(40);
+            entity.Property(x => x.ShippingAddressLine1).HasMaxLength(250);
+            entity.Property(x => x.ShippingAddressLine2).HasMaxLength(250);
+            entity.Property(x => x.ShippingCity).HasMaxLength(120);
+            entity.Property(x => x.ShippingRegion).HasMaxLength(120);
+            entity.Property(x => x.ShippingPostalCode).HasMaxLength(30);
+            entity.Property(x => x.ShippingCountry).HasMaxLength(100);
             entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
             entity.Property(x => x.PaymentStatus).HasMaxLength(30).IsRequired();
             entity.Property(x => x.Currency).HasMaxLength(3).IsRequired();
