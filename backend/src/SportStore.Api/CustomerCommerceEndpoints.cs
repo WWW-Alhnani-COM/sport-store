@@ -207,7 +207,12 @@ public static class CustomerCommerceEndpoints
                 return new OrderItem(product.Id, product.Name, product.Sku, item.Quantity, product.BasePrice);
             }).ToList();
             var subtotal = lines.Sum(x => x.LineTotal);
-            var order = new Order(customer.FullName, customer.Email, customer.Phone, currencies[0], subtotal, 0m, lines,
+            var settings = await db.StoreSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
+            var shippingAmount = settings?.DefaultShippingFee ?? 0m;
+            if (settings?.FreeShippingThreshold is decimal threshold && subtotal >= threshold) shippingAmount = 0m;
+            if (shippingAmount > 0 && !string.Equals(currencies[0], settings?.DefaultCurrency, StringComparison.OrdinalIgnoreCase))
+                return Results.BadRequest(new { message = "The store shipping fee currency does not match the product currency. Contact the store administrator." });
+            var order = new Order(customer.FullName, customer.Email, customer.Phone, currencies[0], subtotal, shippingAmount, lines,
                 address.RecipientName, address.Phone, address.AddressLine1, address.AddressLine2, address.City, address.Region, address.PostalCode, address.Country);
             foreach (var item in requested)
             {
