@@ -160,7 +160,7 @@ admin.MapPost("/content", async (ContentPageWriteRequest request, SportStoreDbCo
     if (string.IsNullOrWhiteSpace(request.Slug) || request.Slug.Length > 100 ||
         string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 200 ||
         string.IsNullOrWhiteSpace(request.Body) || request.Body.Length > 20000 ||
-        request.BodyAr?.Length > 20000)
+        request.BodyAr is { Length: > 20000 })
         return Results.BadRequest(new { message = "Enter a valid slug, title and page body." });
     var slug = request.Slug.Trim().ToLowerInvariant();
     if (await db.StoreContentPages.AnyAsync(x => x.Slug == slug, ct))
@@ -204,8 +204,8 @@ admin.MapGet("/banners", async (SportStoreDbContext db, CancellationToken ct) =>
 admin.MapPost("/banners", async (BannerWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 200 ||
-        request.ImageUrl?.Length > 2048 || request.MobileImageUrl?.Length > 2048 || request.LinkUrl?.Length > 2048 ||
-        (request.StartsAt.HasValue && request.EndsAt.HasValue && request.EndsAt <= request.StartsAt))
+        request.ImageUrl is { Length: > 2048 } || request.MobileImageUrl is { Length: > 2048 } || request.LinkUrl is { Length: > 2048 } ||
+        (request.StartsAt.HasValue && request.EndsAt.HasValue && request.EndsAt.Value <= request.StartsAt.Value))
         return Results.BadRequest(new { message = "Enter a valid banner title, URLs and schedule." });
     var banner = new SportStore.Domain.Storefront.StoreBanner(request.Title, request.TitleAr, request.Subtitle, request.SubtitleAr,
         request.ImageUrl, request.MobileImageUrl, request.LinkUrl, request.SortOrder, request.IsActive, request.StartsAt, request.EndsAt);
