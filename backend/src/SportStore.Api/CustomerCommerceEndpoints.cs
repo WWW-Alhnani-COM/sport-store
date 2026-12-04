@@ -70,7 +70,7 @@ public static class CustomerCommerceEndpoints
             var orders = await db.Orders.AsNoTracking().Where(x => x.CustomerEmail == customer.Email)
                 .OrderByDescending(x => x.CreatedAt)
                 .Select(x => new { x.Id, x.OrderNumber, x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.Total, x.CreatedAt,
-                    ShippingRecipientName = x.ShippingRecipientName, ShippingPhone = x.ShippingPhone, ShippingAddressLine1 = x.ShippingAddressLine1, ShippingAddressLine2 = x.ShippingAddressLine2, ShippingCity = x.ShippingCity, ShippingRegion = x.ShippingRegion, ShippingPostalCode = x.ShippingPostalCode, ShippingCountry = x.ShippingCountry, Items = x.Items.Select(i => new { i.ProductName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) }).ToListAsync(ct);
+                    ShippingRecipientName = x.ShippingRecipientName, ShippingPhone = x.ShippingPhone, ShippingAddressLine1 = x.ShippingAddressLine1, ShippingAddressLine2 = x.ShippingAddressLine2, ShippingCity = x.ShippingCity, ShippingRegion = x.ShippingRegion, ShippingPostalCode = x.ShippingPostalCode, ShippingCountry = x.ShippingCountry, Items = x.Items.Select(i => new { i.ProductName, i.VariantName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) }).ToListAsync(ct);
             return Results.Ok(orders);
         });
 
