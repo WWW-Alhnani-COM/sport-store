@@ -23,14 +23,15 @@ public sealed class DiscountCoupon
         DateTimeOffset? startsAt, DateTimeOffset? endsAt, int? maxRedemptions, bool isActive)
     {
         Code = code.Trim().ToUpperInvariant();
-        Update(description, descriptionAr, discountType, discountValue, minimumSubtotal, maximumDiscount,
+        Update(code, description, descriptionAr, discountType, discountValue, minimumSubtotal, maximumDiscount,
             startsAt, endsAt, maxRedemptions, isActive);
     }
 
-    public void Update(string? description, string? descriptionAr, string discountType,
+    public void Update(string code, string? description, string? descriptionAr, string discountType,
         decimal discountValue, decimal minimumSubtotal, decimal? maximumDiscount,
         DateTimeOffset? startsAt, DateTimeOffset? endsAt, int? maxRedemptions, bool isActive)
     {
+        Code = code.Trim().ToUpperInvariant();
         Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         DescriptionAr = string.IsNullOrWhiteSpace(descriptionAr) ? null : descriptionAr.Trim();
         DiscountType = discountType.Trim();
