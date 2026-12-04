@@ -242,7 +242,7 @@ admin.MapGet("/reports", async (DateTimeOffset? from, DateTimeOffset? to, SportS
         .OrderBy(x => x.StockQuantity).Take(20)
         .Select(x => new { x.Id, x.Name, x.NameAr, x.Sku, x.StockQuantity }).ToListAsync(ct);
     var paidOrderIds = paidOrders.Select(x => x.Id).ToList();
-    var topProducts = await db.OrderItems.AsNoTracking().Where(x => x.OrderId.HasValue && paidOrderIds.Contains(x.OrderId.Value))
+    var topProducts = await db.OrderItems.AsNoTracking().Where(x => paidOrderIds.Contains(x.OrderId))
         .GroupBy(x => new { x.ProductName, x.Sku })
         .Select(g => new { productName = g.Key.ProductName, sku = g.Key.Sku, quantity = g.Sum(x => x.Quantity), revenue = g.Sum(x => x.LineTotal) })
         .OrderByDescending(x => x.quantity).Take(10).ToListAsync(ct);
