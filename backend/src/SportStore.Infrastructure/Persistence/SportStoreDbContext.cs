@@ -155,6 +155,7 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
             entity.Property(x => x.LineTotal).HasPrecision(18, 2);
             entity.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => x.VariantId).OnDelete(DeleteBehavior.SetNull);
         });
         modelBuilder.Entity<ProductVariant>(entity =>
         {
