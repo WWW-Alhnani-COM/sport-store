@@ -157,6 +157,8 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.Property(x => x.Currency).HasMaxLength(3).IsRequired();
             entity.Property(x => x.Subtotal).HasPrecision(18, 2);
             entity.Property(x => x.ShippingAmount).HasPrecision(18, 2);
+            entity.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+            entity.Property(x => x.CouponCode).HasMaxLength(40);
             entity.Property(x => x.Total).HasPrecision(18, 2);
             entity.HasIndex(x => new { x.Status, x.CreatedAt });
             entity.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
