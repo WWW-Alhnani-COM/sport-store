@@ -74,6 +74,47 @@ public static class CustomerCommerceEndpoints
             return Results.Ok(orders);
         });
 
+        account.MapGet("/favorites", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            var favorites = await db.CustomerFavorites.Where(x => x.CustomerId == id)
+                .Join(db.Products.Where(x => x.IsPublished), favorite => favorite.ProductId, product => product.Id,
+                    (favorite, product) => new { favorite.CreatedAt, Product = product })
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { id = x.Product.Id, x.Product.Slug, x.Product.Name, x.Product.NameAr,
+                    x.Product.ImageUrl, price = x.Product.BasePrice, x.Product.Currency })
+                .ToListAsync(ct);
+            return Results.Ok(favorites);
+        });
+
+        account.MapPost("/favorites/{productId:guid}", async Task<IResult> (Guid productId, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            if (!await db.Products.AnyAsync(x => x.Id == productId && x.IsPublished, ct))
+                return Results.NotFound(new { message = "Product not found." });
+            if (!await db.CustomerFavorites.AnyAsync(x => x.CustomerId == id && x.ProductId == productId, ct))
+            {
+                db.CustomerFavorites.Add(new CustomerFavorite(id.Value, productId));
+                await db.SaveChangesAsync(ct);
+            }
+            return Results.NoContent();
+        });
+
+        account.MapDelete("/favorites/{productId:guid}", async Task<IResult> (Guid productId, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            var favorite = await db.CustomerFavorites.SingleOrDefaultAsync(x => x.CustomerId == id && x.ProductId == productId, ct);
+            if (favorite is not null)
+            {
+                db.CustomerFavorites.Remove(favorite);
+                await db.SaveChangesAsync(ct);
+            }
+            return Results.NoContent();
+        });
+
         endpoints.MapPost("/api/v1/checkout", async Task<IResult> (CheckoutRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
         {
             var id = Tokens.ReadCustomerId(http, config);
