@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, Menu, X, Languages } from "lucide-react";
+import { ArrowUpRight, Menu, X, Languages, ShoppingBag, UserRound } from "lucide-react";
 import { useLanguage } from "./language-provider";
 
 export function StorefrontHeader() {
@@ -10,6 +10,7 @@ export function StorefrontHeader() {
   const { language, toggleLanguage } = useLanguage();
   const ar = language === "ar";
   const links = [
+    { href: "/products", label: ar ? "كل المنتجات" : "All products" },
     { href: "/categories/running", label: ar ? "الجري" : "Running" },
     { href: "/categories/training", label: ar ? "التدريب" : "Training" },
     { href: "/categories/football", label: ar ? "كرة القدم" : "Football" },
@@ -26,7 +27,7 @@ export function StorefrontHeader() {
         <nav aria-label={ar ? "التنقل الرئيسي" : "Main navigation"} className="hidden items-center gap-7 md:flex">
           {links.map((link) => <Link key={link.href} href={link.href} className="text-[13px] font-semibold text-black/60 transition-colors hover:text-black">{link.label}</Link>)}
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">\n          <Link href="/cart" aria-label={ar ? "سلة التسوق" : "Shopping cart"} className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/10"><ShoppingBag size={17}/></Link>\n          <Link href="/account" aria-label={ar ? "حسابي" : "My account"} className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/10"><UserRound size={17}/></Link>
           <button type="button" onClick={toggleLanguage} aria-label={ar ? "Switch language to English" : "تغيير اللغة إلى العربية"} className="inline-flex h-10 items-center gap-2 rounded-full border border-black/10 px-3 text-[11px] font-bold transition-colors hover:bg-[#f4f4f1]">
             <Languages size={15} /><span>{ar ? "EN" : "العربية"}</span>
           </button>
