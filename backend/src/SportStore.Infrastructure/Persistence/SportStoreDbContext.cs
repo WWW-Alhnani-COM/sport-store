@@ -10,6 +10,7 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerFavorite> CustomerFavorites => Set<CustomerFavorite>();
+    public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<Order> Orders => Set<Order>();
@@ -27,6 +28,21 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
             entity.Property(x => x.Phone).HasMaxLength(40);
             entity.HasIndex(x => x.NormalizedEmail).IsUnique();
+        });
+        modelBuilder.Entity<CustomerAddress>(entity =>
+        {
+            entity.ToTable("customer_addresses");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.RecipientName).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Phone).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.AddressLine1).HasMaxLength(250).IsRequired();
+            entity.Property(x => x.AddressLine2).HasMaxLength(250);
+            entity.Property(x => x.City).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Region).HasMaxLength(120);
+            entity.Property(x => x.PostalCode).HasMaxLength(30);
+            entity.Property(x => x.Country).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => new { x.CustomerId, x.IsDefault });
+            entity.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<CustomerFavorite>(entity =>
         {
