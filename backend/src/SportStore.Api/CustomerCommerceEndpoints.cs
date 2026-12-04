@@ -12,7 +12,7 @@ public static class CustomerCommerceEndpoints
     public static IEndpointRouteBuilder MapCustomerCommerce(this IEndpointRouteBuilder endpoints)
     {
         var account = endpoints.MapGroup("/api/v1/account");
-        account.MapPost("/register", async (RegisterRequest request, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        account.MapPost("/register", async Task<IResult> (RegisterRequest request, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
         {
             if (!AuthConfigured(config)) return Results.Problem("Customer authentication is not configured.", statusCode: 503);
             if (string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Trim().Length > 180 ||
@@ -29,7 +29,7 @@ public static class CustomerCommerceEndpoints
             return Results.Ok(new { token = Tokens.Create(customer.Id, config), customer = new { customer.Id, customer.FullName, customer.Email, customer.Phone } });
         });
 
-        account.MapPost("/login", async (LoginRequest request, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        account.MapPost("/login", async Task<IResult> (LoginRequest request, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
         {
             if (!AuthConfigured(config)) return Results.Problem("Customer authentication is not configured.", statusCode: 503);
             var normalized = (request.Email ?? "").Trim().ToUpperInvariant();
@@ -39,7 +39,7 @@ public static class CustomerCommerceEndpoints
             return Results.Ok(new { token = Tokens.Create(customer.Id, config), customer = new { customer.Id, customer.FullName, customer.Email, customer.Phone } });
         });
 
-        account.MapGet("/me", async (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        account.MapGet("/me", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
         {
             var id = Tokens.ReadCustomerId(http, config);
             if (id is null) return Results.Unauthorized();
@@ -48,7 +48,7 @@ public static class CustomerCommerceEndpoints
             return customer is null ? Results.Unauthorized() : Results.Ok(customer);
         });
 
-        account.MapPut("/me", async (ProfileRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        account.MapPut("/me", async Task<IResult> (ProfileRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
         {
             var id = Tokens.ReadCustomerId(http, config);
             if (id is null) return Results.Unauthorized();
@@ -61,7 +61,7 @@ public static class CustomerCommerceEndpoints
             return Results.Ok(new { customer.Id, customer.FullName, customer.Email, customer.Phone });
         });
 
-        account.MapGet("/orders", async (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        account.MapGet("/orders", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
         {
             var id = Tokens.ReadCustomerId(http, config);
             if (id is null) return Results.Unauthorized();
@@ -74,7 +74,7 @@ public static class CustomerCommerceEndpoints
             return Results.Ok(orders);
         });
 
-        endpoints.MapPost("/api/v1/checkout", async (CheckoutRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        endpoints.MapPost("/api/v1/checkout", async Task<IResult> (CheckoutRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
         {
             var id = Tokens.ReadCustomerId(http, config);
             if (id is null) return Results.Unauthorized();
@@ -159,7 +159,7 @@ public static class CustomerCommerceEndpoints
         }
         public static Guid? ReadCustomerId(HttpContext http, IConfiguration config)
         {
-            if (!AuthConfigured(config) || !http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.Ordinal)) return null;
+            if (!AuthConfigured(config) || !http.Request.Headers["Authorization"].ToString().StartsWith("Bearer ", StringComparison.Ordinal)) return null;
             var parts = http.Request.Headers.Authorization.ToString()[7..].Split('.');
             if (parts.Length != 2) return null;
             try
