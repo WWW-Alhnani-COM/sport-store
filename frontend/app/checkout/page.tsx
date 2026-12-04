@@ -57,7 +57,7 @@ export default function CheckoutPage() {
     if (!addressId) { setError(ar ? "أضف عنوان شحن وحدده قبل تأكيد الطلب." : "Add and select a shipping address before placing the order."); return; }
     setBusy(true); setError("");
     try {
-      const result = await customerRequest<{ orderNumber: string; paymentStatus: string }>("/api/v1/checkout", {
+      const result = await customerRequest<{ orderNumber: string; paymentStatus: string; discountAmount: number; total: number }>("/api/v1/checkout", {
         method: "POST",
         body: JSON.stringify({ addressId, couponCode: appliedCoupon || null, items: items.map(x => ({ productId: x.productId, variantId: x.variantId || null, quantity: x.quantity })) }),
       });
