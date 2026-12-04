@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ShoppingBag, Heart } from "lucide-react";
-import { toggleFavorite, isFavorite } from "../../../lib/favorites";
+import { toggleFavorite, isFavorite, syncFavorites } from "../../../lib/favorites";
 import { addToCart } from "../../../lib/cart";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
@@ -48,7 +48,7 @@ export default function ProductDetailsPage() {
         if (!response.ok) throw new Error("Product request failed");
         return (await response.json()) as ProductDetails;
       })
-      .then((value) => { setProduct(value); if (value) setFavorite(isFavorite(value.id)); })
+      .then((value) => { setProduct(value); if (value) void syncFavorites().then(() => setFavorite(isFavorite(value.id))); })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return;
         setFailed(true);
