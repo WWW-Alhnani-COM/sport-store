@@ -1,23 +1,9 @@
 @import "tailwindcss";
-
-:root {
-  color-scheme: light;
-  --sport-black: #101010;
-  --sport-white: #ffffff;
-  --sport-lime: #b7f36b;
-  --sport-gray: #777777;
-  --sport-surface: #f4f4f1;
-  --sport-border: #e7e7e2;
-}
-
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0;
-  background: var(--sport-white);
-  color: var(--sport-black);
-  font-family: Arial, Helvetica, sans-serif;
-}
-button, input { font: inherit; }
-a { color: inherit; text-decoration: none; }
-::selection { background: var(--sport-lime); color: var(--sport-black); }
+:root{color-scheme:light;--sport-black:#101010;--sport-white:#fff;--sport-lime:#b7f36b;--sport-gray:#777;--sport-surface:#f4f4f1;--sport-border:#e7e7e2}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:90px}body{margin:0;background:var(--sport-white);color:var(--sport-black);font-family:Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased}button,input{font:inherit}a{color:inherit;text-decoration:none}::selection{background:var(--sport-lime);color:var(--sport-black)}
+.hero-art,.category-card{isolation:isolate}.category-visual{position:absolute;inset:22% 8% 28%;display:flex;align-items:center;justify-content:center;pointer-events:none}.category-visual span{color:rgba(16,16,16,.045);font-size:clamp(5rem,10vw,8rem);font-weight:950;letter-spacing:-.12em;line-height:1;transform:rotate(-12deg);transition:transform .35s ease,color .35s ease}.category-card:hover .category-visual span{color:rgba(16,16,16,.11);transform:rotate(0) scale(1.08)}
+.category-visual-shoe:before{content:"";position:absolute;width:66%;height:34%;border:12px solid #171717;border-radius:70% 30% 35% 50%;background:linear-gradient(145deg,#505050,#101010);transform:rotate(-17deg);box-shadow:0 24px 35px rgba(0,0,0,.16)}.category-visual-shoe:after{content:"";position:absolute;width:42%;height:5%;margin:12% 0 0 3%;border-radius:99px;background:#b7f36b;transform:rotate(-17deg)}
+.category-visual-training:before{content:"";width:66%;height:12%;border-radius:99px;background:#171717;box-shadow:-46px 0 0 -4px #b7f36b,46px 0 0 -4px #b7f36b,-58px 0 0 0 #171717,58px 0 0 0 #171717;transform:rotate(-24deg)}
+.category-visual-football:before{content:"";width:43%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 50%,#171717 0 14%,transparent 15%),radial-gradient(circle at 18% 25%,#171717 0 9%,transparent 10%),radial-gradient(circle at 80% 25%,#171717 0 9%,transparent 10%),radial-gradient(circle at 25% 82%,#171717 0 9%,transparent 10%),radial-gradient(circle at 80% 78%,#171717 0 9%,transparent 10%),#f8f8f5;border:8px solid #171717;box-shadow:0 24px 35px rgba(0,0,0,.13);transform:rotate(-15deg)}
+.category-visual-outdoor:before{content:"";width:0;height:0;border-left:78px solid transparent;border-right:78px solid transparent;border-bottom:125px solid #171717;filter:drop-shadow(0 18px 12px rgba(0,0,0,.12))}.category-visual-outdoor:after{content:"";position:absolute;width:14px;height:90px;margin-top:32px;border-radius:99px;background:#b7f36b;transform:rotate(32deg)}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}}
