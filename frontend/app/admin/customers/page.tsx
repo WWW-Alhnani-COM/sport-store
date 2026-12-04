@@ -1,5 +1,5 @@
 "use client";
-import{useEffect,useState}from"react";import{StorefrontHeader}from"../../../../components/storefront-header";import{useLanguage}from"../../../../components/language-provider";
+import{useEffect,useState}from"react";import{StorefrontHeader}from"../../../components/storefront-header";import{useLanguage}from"../../../components/language-provider";
 const API=(process.env.NEXT_PUBLIC_API_BASE_URL||"https://sport-store-api.onrender.com").replace(/\/$/,"");type Customer={id:string;fullName:string;email:string;phone?:string;createdAt:string};
 export default function AdminCustomers(){const{language}=useLanguage();const ar=language==="ar";const[key,setKey]=useState("");const[rows,setRows]=useState<Customer[]>([]);const[error,setError]=useState("");
 async function load(k=key){setError("");try{const r=await fetch(API+"/api/v1/admin/customers",{headers:{"X-Admin-Key":k},cache:"no-store"});if(!r.ok)throw new Error(r.status===401?"Invalid admin key":"Unable to load customers");setRows(await r.json());sessionStorage.setItem("sport-store-admin-key",k)}catch(e){setError(e instanceof Error?e.message:"Request failed")}}
