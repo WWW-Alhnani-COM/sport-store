@@ -180,11 +180,11 @@ admin.MapGet("/settings", async (SportStoreDbContext db, CancellationToken ct) =
 admin.MapPut("/settings", async (StoreSettingsWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.StoreName) || request.StoreName.Length > 200 ||
-        request.StoreNameAr?.Length > 200 || request.LogoUrl is { Length: > 2048 } ||
+        request.StoreNameAr is { Length: > 200 } || request.LogoUrl is { Length: > 2048 } ||
         request.SupportEmail is { Length: > 254 } || request.SupportPhone is { Length: > 40 } ||
         request.WhatsAppNumber is { Length: > 40 } || string.IsNullOrWhiteSpace(request.DefaultCurrency) ||
         request.DefaultCurrency.Length != 3 || request.DefaultShippingFee < 0 ||
-        request.FreeShippingThreshold < 0 || request.ShippingNotice is { Length: > 1000 } ||
+        request.FreeShippingThreshold is < 0 || request.ShippingNotice is { Length: > 1000 } ||
         request.ShippingNoticeAr is { Length: > 1000 })
         return Results.BadRequest(new { message = "One or more store settings are invalid." });
     var settings = await db.StoreSettings.SingleOrDefaultAsync(x => x.Id == 1, ct);
