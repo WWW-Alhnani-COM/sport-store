@@ -144,7 +144,7 @@ admin.MapGet("/dashboard", async (SportStoreDbContext db, CancellationToken ct) 
     var totalOrders = await db.Orders.CountAsync(ct);
     var pendingOrders = await db.Orders.CountAsync(x => x.Status == "Pending", ct);
     var totalCustomers = await db.Customers.CountAsync(ct);
-    var revenue = await db.Orders.Where(x => x.Status != "Cancelled").SumAsync(x => (decimal?)x.Total, ct) ?? 0m;
+    var revenue = await db.Orders.Where(x => x.PaymentStatus == "Paid" && x.Status != "Cancelled").SumAsync(x => (decimal?)x.Total, ct) ?? 0m;
     return Results.Ok(new { totalProducts, publishedProducts, totalOrders, pendingOrders, totalCustomers, revenue });
 });
 
@@ -162,10 +162,39 @@ admin.MapPost("/categories", async (CategoryWriteRequest request, SportStoreDbCo
     var slug = request.Slug.Trim().ToLowerInvariant();
     if (await db.Categories.AnyAsync(x => x.Slug == slug, ct)) return Results.Conflict(new { message = "Category slug already exists." });
     var category = new SportStore.Domain.Catalog.Category(request.Name, slug, request.Description);
+    category.Update(request.Name, request.NameAr, slug, request.Description, request.DescriptionAr, request.ImageUrl, request.SortOrder, request.IsActive);
     db.Categories.Add(category);
     await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/categories/{category.Slug}", new { category.Id, category.Name, category.Slug });
 });
+
+admin.MapPut("/categories/{id:guid}", async (Guid id, CategoryWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 120 ||
+        string.IsNullOrWhiteSpace(request.Slug) || request.Slug.Trim().Length > 140)
+        return Results.BadRequest(new { message = "A valid category name and slug are required." });
+    var category = await db.Categories.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (category is null) return Results.NotFound();
+    var slug = request.Slug.Trim().ToLowerInvariant();
+    if (await db.Categories.AnyAsync(x => x.Id != id && x.Slug == slug, ct))
+        return Results.Conflict(new { message = "Category slug already exists." });
+    category.Update(request.Name, request.NameAr, slug, request.Description, request.DescriptionAr,
+        request.ImageUrl, request.SortOrder, request.IsActive);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+admin.MapDelete("/categories/{id:guid}", async (Guid id, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var category = await db.Categories.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (category is null) return Results.NotFound();
+    if (await db.Products.AnyAsync(x => x.CategoryId == id, ct))
+        return Results.Conflict(new { message = "This category contains products. Deactivate it instead of deleting it." });
+    db.Categories.Remove(category);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
 
 admin.MapGet("/products", async (SportStoreDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Products.AsNoTracking().OrderByDescending(x => x.CreatedAt)
@@ -273,6 +302,20 @@ admin.MapPut("/orders/{id:guid}/status", async (Guid id, OrderStatusRequest requ
         return Results.BadRequest(new { message = "Unsupported order status." });
     var order = await db.Orders.SingleOrDefaultAsync(x => x.Id == id, ct);
     if (order is null) return Results.NotFound();
+    if (order.Status == "Cancelled" && !request.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
+        return Results.Conflict(new { message = "A cancelled order cannot be reactivated. Create a new order instead." });
+    if (request.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase) && order.Status != "Cancelled")
+    {
+        foreach (var item in order.Items.Where(x => x.ProductId.HasValue))
+        {
+            var product = await db.Products.SingleOrDefaultAsync(x => x.Id == item.ProductId!.Value, ct);
+            if (product is null) continue;
+            product.AdjustStock(item.Quantity);
+            db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(
+                product.Id, product.Name, product.Sku, item.Quantity, product.StockQuantity,
+                "OrderCancelled", order.OrderNumber));
+        }
+    }
     order.UpdateStatus(request.Status);
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
@@ -302,4 +345,4 @@ public sealed record ProductWriteRequest(
 
 public sealed record InventoryAdjustmentRequest(Guid ProductId, int QuantityChange, string Reason, string? Note);
 public sealed record OrderStatusRequest(string Status);
-public sealed record CategoryWriteRequest(string Name, string Slug, string? Description);
+public sealed record CategoryWriteRequest(string Name, string Slug, string? Description, string? NameAr = null, string? DescriptionAr = null, string? ImageUrl = null, int SortOrder = 0, bool IsActive = true);
