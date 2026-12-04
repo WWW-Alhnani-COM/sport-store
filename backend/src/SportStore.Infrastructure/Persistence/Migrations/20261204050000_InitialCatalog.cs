@@ -66,23 +66,16 @@ public sealed class InitialCatalog : Migration
         migrationBuilder.CreateIndex(name: "IX_products_IsPublished_CreatedAt", table: "products", columns: new[] { "IsPublished", "CreatedAt" });
         migrationBuilder.CreateIndex(name: "IX_products_CategoryId", table: "products", column: "CategoryId");
 
-        var ids = new[]
-        {
-            Guid.Parse("10000000-0000-0000-0000-000000000001"),
-            Guid.Parse("10000000-0000-0000-0000-000000000002"),
-            Guid.Parse("10000000-0000-0000-0000-000000000003"),
-            Guid.Parse("10000000-0000-0000-0000-000000000004")
-        };
-        migrationBuilder.InsertData(
-            table: "categories",
-            columns: new[] { "Id", "Name", "NameAr", "Slug", "Description", "DescriptionAr", "ImageUrl", "ParentCategoryId", "IsActive", "SortOrder" },
-            values: new object[,]
-            {
-                { ids[0], "Running", "الجري", "running", "Essentials for every stride.", "مستلزمات مناسبة لكل خطوة.", null!, null!, true, 1 },
-                { ids[1], "Training", "التدريب", "training", "Equipment for strength and focus.", "معدات للقوة والتركيز.", null!, null!, true, 2 },
-                { ids[2], "Football", "كرة القدم", "football", "Gear for every moment on the pitch.", "معدات لكل لحظة داخل الملعب.", null!, null!, true, 3 },
-                { ids[3], "Outdoor", "الأنشطة الخارجية", "outdoor", "Gear for your next adventure.", "معدات لمغامرتك القادمة.", null!, null!, true, 4 }
-            });
+        // Raw SQL keeps this migration independent from EF's runtime model snapshot.
+        migrationBuilder.Sql("""
+            INSERT INTO "categories"
+                ("Id", "Name", "NameAr", "Slug", "Description", "DescriptionAr", "ImageUrl", "ParentCategoryId", "IsActive", "SortOrder")
+            VALUES
+                ('10000000-0000-0000-0000-000000000001', 'Running', 'الجري', 'running', 'Essentials for every stride.', 'مستلزمات مناسبة لكل خطوة.', NULL, NULL, TRUE, 1),
+                ('10000000-0000-0000-0000-000000000002', 'Training', 'التدريب', 'training', 'Equipment for strength and focus.', 'معدات للقوة والتركيز.', NULL, NULL, TRUE, 2),
+                ('10000000-0000-0000-0000-000000000003', 'Football', 'كرة القدم', 'football', 'Gear for every moment on the pitch.', 'معدات لكل لحظة داخل الملعب.', NULL, NULL, TRUE, 3),
+                ('10000000-0000-0000-0000-000000000004', 'Outdoor', 'الأنشطة الخارجية', 'outdoor', 'Gear for your next adventure.', 'معدات لمغامرتك القادمة.', NULL, NULL, TRUE, 4);
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
