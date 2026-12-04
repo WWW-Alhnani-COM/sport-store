@@ -28,6 +28,14 @@ public sealed class Product
             stockQuantity, false, false, categoryId);
     }
 
+
+    public void AdjustStock(int quantityChange)
+    {
+        if (StockQuantity + quantityChange < 0)
+            throw new InvalidOperationException("Stock cannot become negative.");
+        StockQuantity += quantityChange;
+    }
+
     public void Update(string name, string? nameAr, string slug, string sku, string description,
         string? descriptionAr, string? imageUrl, decimal basePrice, string currency,
         int stockQuantity, bool isFeatured, bool isPublished, Guid? categoryId)
