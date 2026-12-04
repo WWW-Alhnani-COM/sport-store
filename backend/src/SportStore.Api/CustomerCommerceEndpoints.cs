@@ -70,8 +70,71 @@ public static class CustomerCommerceEndpoints
             var orders = await db.Orders.AsNoTracking().Where(x => x.CustomerEmail == customer.Email)
                 .OrderByDescending(x => x.CreatedAt)
                 .Select(x => new { x.Id, x.OrderNumber, x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.Total, x.CreatedAt,
-                    Items = x.Items.Select(i => new { i.ProductName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) }).ToListAsync(ct);
+                    ShippingRecipientName = x.ShippingRecipientName, ShippingPhone = x.ShippingPhone, ShippingAddressLine1 = x.ShippingAddressLine1, ShippingAddressLine2 = x.ShippingAddressLine2, ShippingCity = x.ShippingCity, ShippingRegion = x.ShippingRegion, ShippingPostalCode = x.ShippingPostalCode, ShippingCountry = x.ShippingCountry, Items = x.Items.Select(i => new { i.ProductName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) }).ToListAsync(ct);
             return Results.Ok(orders);
+        });
+
+        account.MapGet("/addresses", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            return Results.Ok(await db.CustomerAddresses.AsNoTracking().Where(x => x.CustomerId == id)
+                .OrderByDescending(x => x.IsDefault).ThenByDescending(x => x.CreatedAt)
+                .Select(x => new { x.Id, x.RecipientName, x.Phone, x.AddressLine1, x.AddressLine2, x.City, x.Region, x.PostalCode, x.Country, x.IsDefault })
+                .ToListAsync(ct));
+        });
+
+        account.MapPost("/addresses", async Task<IResult> (AddressRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            var validation = ValidateAddress(request);
+            if (validation is not null) return Results.BadRequest(new { message = validation });
+            var existing = await db.CustomerAddresses.Where(x => x.CustomerId == id).ToListAsync(ct);
+            var makeDefault = request.IsDefault || existing.Count == 0;
+            if (makeDefault) foreach (var row in existing) row.SetDefault(false);
+            var address = new CustomerAddress(id.Value, request.RecipientName, request.Phone, request.AddressLine1,
+                request.AddressLine2, request.City, request.Region, request.PostalCode, request.Country, makeDefault);
+            db.CustomerAddresses.Add(address);
+            await db.SaveChangesAsync(ct);
+            return Results.Created("/api/v1/account/addresses", new { address.Id, address.IsDefault });
+        });
+
+        account.MapPut("/addresses/{addressId:guid}", async Task<IResult> (Guid addressId, AddressRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            var validation = ValidateAddress(request);
+            if (validation is not null) return Results.BadRequest(new { message = validation });
+            var address = await db.CustomerAddresses.SingleOrDefaultAsync(x => x.Id == addressId && x.CustomerId == id, ct);
+            if (address is null) return Results.NotFound();
+            if (request.IsDefault)
+            {
+                var others = await db.CustomerAddresses.Where(x => x.CustomerId == id && x.Id != addressId).ToListAsync(ct);
+                foreach (var row in others) row.SetDefault(false);
+            }
+            address.Update(request.RecipientName, request.Phone, request.AddressLine1, request.AddressLine2,
+                request.City, request.Region, request.PostalCode, request.Country, request.IsDefault || address.IsDefault);
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
+        account.MapDelete("/addresses/{addressId:guid}", async Task<IResult> (Guid addressId, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            var address = await db.CustomerAddresses.SingleOrDefaultAsync(x => x.Id == addressId && x.CustomerId == id, ct);
+            if (address is null) return Results.NoContent();
+            var wasDefault = address.IsDefault;
+            db.CustomerAddresses.Remove(address);
+            if (wasDefault)
+            {
+                var replacement = await db.CustomerAddresses.Where(x => x.CustomerId == id && x.Id != addressId)
+                    .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
+                replacement?.SetDefault(true);
+            }
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
         });
 
         account.MapGet("/favorites", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
@@ -123,6 +186,9 @@ public static class CustomerCommerceEndpoints
                 return Results.BadRequest(new { message = "The cart must contain between 1 and 50 product lines." });
             var customer = await db.Customers.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (customer is null) return Results.Unauthorized();
+            if (request.AddressId is null) return Results.BadRequest(new { message = "Select a shipping address before placing the order." });
+            var address = await db.CustomerAddresses.SingleOrDefaultAsync(x => x.Id == request.AddressId && x.CustomerId == id, ct);
+            if (address is null) return Results.BadRequest(new { message = "The selected shipping address is not valid." });
             var requested = request.Items.GroupBy(x => x.ProductId).Select(g => new { ProductId = g.Key, Quantity = g.Sum(x => x.Quantity) }).ToList();
             if (requested.Any(x => x.Quantity is < 1 or > 99)) return Results.BadRequest(new { message = "Invalid product quantity." });
             var ids = requested.Select(x => x.ProductId).ToList();
@@ -141,7 +207,8 @@ public static class CustomerCommerceEndpoints
                 return new OrderItem(product.Id, product.Name, product.Sku, item.Quantity, product.BasePrice);
             }).ToList();
             var subtotal = lines.Sum(x => x.LineTotal);
-            var order = new Order(customer.FullName, customer.Email, customer.Phone, currencies[0], subtotal, 0m, lines);
+            var order = new Order(customer.FullName, customer.Email, customer.Phone, currencies[0], subtotal, 0m, lines,
+                address.RecipientName, address.Phone, address.AddressLine1, address.AddressLine2, address.City, address.Region, address.PostalCode, address.Country);
             foreach (var item in requested)
             {
                 var product = products.Single(x => x.Id == item.ProductId);
@@ -151,7 +218,7 @@ public static class CustomerCommerceEndpoints
             }
             db.Orders.Add(order);
             await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/v1/account/orders", new { order.Id, order.OrderNumber, order.Status, order.PaymentStatus, order.Currency, order.Subtotal, order.Total, order.CreatedAt });
+            return Results.Created($"/api/v1/account/orders", new { order.Id, order.OrderNumber, order.Status, order.PaymentStatus, order.Currency, order.Subtotal, order.Total, order.CreatedAt, order.ShippingRecipientName, order.ShippingPhone, order.ShippingAddressLine1, order.ShippingAddressLine2, order.ShippingCity, order.ShippingRegion, order.ShippingPostalCode, order.ShippingCountry });
         });
 
         return endpoints;
@@ -162,7 +229,18 @@ public static class CustomerCommerceEndpoints
     public sealed record LoginRequest(string Email, string Password);
     public sealed record ProfileRequest(string FullName, string? Phone);
     public sealed record CheckoutLine(Guid ProductId, int Quantity);
-    public sealed record CheckoutRequest(List<CheckoutLine> Items);
+    public sealed record CheckoutRequest(List<CheckoutLine> Items, Guid? AddressId);
+    public sealed record AddressRequest(string RecipientName, string Phone, string AddressLine1, string? AddressLine2,
+        string City, string? Region, string? PostalCode, string Country, bool IsDefault);
+    private static string? ValidateAddress(AddressRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.RecipientName) || request.RecipientName.Trim().Length > 180) return "Enter a valid recipient name.";
+        if (string.IsNullOrWhiteSpace(request.Phone) || request.Phone.Trim().Length > 40) return "Enter a valid phone number.";
+        if (string.IsNullOrWhiteSpace(request.AddressLine1) || request.AddressLine1.Trim().Length > 250) return "Enter a valid address.";
+        if (string.IsNullOrWhiteSpace(request.City) || request.City.Trim().Length > 120) return "Enter a valid city.";
+        if (string.IsNullOrWhiteSpace(request.Country) || request.Country.Trim().Length > 100) return "Enter a valid country.";
+        return null;
+    }
 
     private static class Passwords
     {
