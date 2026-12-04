@@ -1,0 +1,81 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { StorefrontHeader } from "../../../components/storefront-header";
+import { useLanguage } from "../../../components/language-provider";
+
+type ProductDetails = {
+  id: string;
+  name: string;
+  nameAr?: string | null;
+  slug: string;
+  sku: string;
+  description: string;
+  descriptionAr?: string | null;
+  imageUrl?: string | null;
+  basePrice: number;
+  currency: string;
+  stockQuantity: number;
+  category?: { name: string; nameAr?: string | null; slug: string } | null;
+};
+
+const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://sport-store-api.onrender.com").replace(/\/$/, "");
+
+export default function ProductDetailsPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const { language } = useLanguage();
+  const ar = language === "ar";
+  const [product, setProduct] = useState<ProductDetails | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    fetch(`${apiBase}/api/v1/products/${encodeURIComponent(slug)}`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    })
+      .then(async (response) => {
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error("Product request failed");
+        return (await response.json()) as ProductDetails;
+      })
+      .then(setProduct)
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        setFailed(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [slug]);
+
+  const title = product ? (ar ? product.nameAr || product.name : product.name) : "";
+  const description = product ? (ar ? product.descriptionAr || product.description : product.description) : "";
+
+  return <main className="min-h-screen bg-[#f7f7f4]">
+    <StorefrontHeader />
+    <div className="mx-auto max-w-[1280px] px-5 py-10 sm:px-8 lg:px-12 lg:py-14">
+      <Link href="/categories" className="inline-flex items-center gap-2 text-xs font-bold text-black/55 hover:text-black"><ArrowLeft size={15} />{ar ? "متابعة التسوق" : "Continue shopping"}</Link>
+      {loading ? <div className="mt-10 grid animate-pulse gap-8 md:grid-cols-2"><div className="aspect-square rounded-3xl bg-black/5" /><div className="h-80 rounded-3xl bg-black/5" /></div>
+      : failed ? <div className="py-24 text-center"><h1 className="text-2xl font-black">{ar ? "تعذر تحميل المنتج" : "Unable to load product"}</h1><p className="mt-3 text-sm text-black/50">{ar ? "تحقق من اتصال المتجر ثم حاول مجدداً." : "Check the store connection and try again."}</p></div>
+      : !product ? <div className="py-24 text-center"><h1 className="text-2xl font-black">{ar ? "المنتج غير موجود" : "Product not found"}</h1><Link href="/categories" className="mt-5 inline-block text-sm underline">{ar ? "العودة للتصنيفات" : "Back to categories"}</Link></div>
+      : <div className="mt-8 grid gap-8 md:grid-cols-2 md:gap-14">
+        <div className="overflow-hidden rounded-[2rem] bg-[#eeeeea]">{product.imageUrl ? <img src={product.imageUrl} alt={title} className="aspect-square h-full w-full object-cover" /> : <div className="flex aspect-square items-center justify-center text-xs font-bold uppercase tracking-[0.3em] text-black/25">Sport Store</div>}</div>
+        <section className="flex flex-col justify-center py-4">
+          {product.category && <Link href={`/categories/${product.category.slug}`} className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#719b3f]">{ar ? product.category.nameAr || product.category.name : product.category.name}</Link>}
+          <h1 className="mt-4 text-4xl font-black tracking-[-0.06em] sm:text-6xl">{title}</h1>
+          <p className="mt-5 text-2xl font-black">{new Intl.NumberFormat(ar ? "ar" : "en", { style: "currency", currency: product.currency }).format(product.basePrice)}</p>
+          <p className="mt-8 max-w-xl whitespace-pre-line text-sm leading-8 text-black/60">{description}</p>
+          <div className="mt-8 flex flex-wrap items-center gap-4 border-y border-black/10 py-5 text-xs"><span className="text-black/45">{ar ? "رمز المنتج" : "SKU"}: {product.sku}</span><span className={product.stockQuantity > 0 ? "font-bold text-[#537d27]" : "font-bold text-red-600"}>{product.stockQuantity > 0 ? (ar ? "متوفر" : "In stock") : (ar ? "غير متوفر" : "Out of stock")}</span></div>
+          <p className="mt-6 text-xs leading-6 text-black/45">{ar ? "إتمام الطلب والدفع سيُتاحان بعد استكمال سلة الشراء وخيارات الشحن." : "Checkout and payment will be enabled after cart and shipping are completed."}</p>
+        </section>
+      </div>}
+    </div>
+  </main>;
+}
