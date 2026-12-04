@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SportStore.Domain.Catalog;
+using SportStore.Domain.Customers;
 using SportStore.Domain.Operations;
 
 namespace SportStore.Infrastructure.Persistence;
@@ -7,6 +8,7 @@ namespace SportStore.Infrastructure.Persistence;
 public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> options) : DbContext(options)
 {
     public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<Order> Orders => Set<Order>();
@@ -14,6 +16,17 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Customer>(entity =>
+        {
+            entity.ToTable("customers");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FullName).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Email).HasMaxLength(254).IsRequired();
+            entity.Property(x => x.NormalizedEmail).HasMaxLength(254).IsRequired();
+            entity.Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
+            entity.Property(x => x.Phone).HasMaxLength(40);
+            entity.HasIndex(x => x.NormalizedEmail).IsUnique();
+        });
         modelBuilder.Entity<Category>(entity =>
         {
             entity.ToTable("categories");
