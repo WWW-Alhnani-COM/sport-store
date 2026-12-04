@@ -458,7 +458,7 @@ admin.MapGet("/orders", async (string? status, SportStoreDbContext db, Cancellat
             x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.Total, x.CreatedAt,
             x.ShippingRecipientName, x.ShippingPhone, x.ShippingAddressLine1, x.ShippingAddressLine2,
             x.ShippingCity, x.ShippingRegion, x.ShippingPostalCode, x.ShippingCountry,
-            Items = x.Items.Select(i => new { i.ProductName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) })
+            Items = x.Items.Select(i => new { i.ProductName, i.VariantName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) })
         .ToListAsync(ct));
 });
 
