@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import{StorefrontHeader}from"./storefront-header";import{useLanguage}from"./language-provider";
 const content:Record<string,{en:{title:string;intro:string;sections:{heading:string;body:string}[]};ar:{title:string;intro:string;sections:{heading:string;body:string}[]}}> = {
 about:{en:{title:"Built for movement.",intro:"Sport Store brings together sports essentials for training, play and everyday movement.",sections:[{heading:"Our focus",body:"A clear product catalog, transparent product information and a straightforward shopping experience."},{heading:"Our promise",body:"Product availability and order details are confirmed through the store system. Contact our team if you need help before placing an order."}]},ar:{title:"مصمم للحركة.",intro:"يجمع سبورت ستور المستلزمات الرياضية للتدريب واللعب والحركة اليومية.",sections:[{heading:"تركيزنا",body:"كتالوج واضح ومعلومات منتجات دقيقة وتجربة تسوق مباشرة."},{heading:"التزامنا",body:"يتم تأكيد توفر المنتجات وتفاصيل الطلب عبر نظام المتجر. تواصل مع فريقنا إذا احتجت المساعدة قبل الطلب."}]}},
@@ -8,4 +9,34 @@ privacy:{en:{title:"Privacy policy.",intro:"This page describes the basic custom
 terms:{en:{title:"Terms and conditions.",intro:"By using this store, you agree to the following operating terms.",sections:[{heading:"Product information",body:"Prices, descriptions and availability are shown as provided by the store and may be updated before an order is accepted."},{heading:"Orders",body:"An order submission records your requested items and does not mean payment has been collected. Orders may be reviewed and updated by store staff."},{heading:"Payments",body:"Online payments are not currently enabled. Do not send payment details through the website until an approved payment provider is activated."}]},ar:{title:"الشروط والأحكام.",intro:"باستخدام هذا المتجر فإنك توافق على شروط التشغيل التالية.",sections:[{heading:"معلومات المنتجات",body:"تُعرض الأسعار والأوصاف والتوفر وفق البيانات التي يوفرها المتجر، وقد يتم تحديثها قبل قبول الطلب."},{heading:"الطلبات",body:"يسجل إرسال الطلب المنتجات المطلوبة ولا يعني تحصيل أي دفعة. يمكن لفريق المتجر مراجعة الطلب وتحديثه."},{heading:"المدفوعات",body:"الدفع الإلكتروني غير مفعّل حالياً. لا ترسل بيانات الدفع عبر الموقع قبل تفعيل مزود دفع معتمد."}]}},
 returns:{en:{title:"Returns and refunds.",intro:"Return eligibility depends on the product condition and the applicable store policy.",sections:[{heading:"Request a return",body:"Contact support with your order number, the affected product and the reason for your request before sending anything back."},{heading:"Review",body:"The store team will review the request and confirm the next steps. Do not ship products to an address that has not been confirmed by support."},{heading:"Refunds",body:"No online payments are currently collected, so refunds are not available through the website at this stage."}]},ar:{title:"الاستبدال والاسترجاع.",intro:"تعتمد أهلية الاسترجاع على حالة المنتج وسياسة المتجر المعمول بها.",sections:[{heading:"طلب الاسترجاع",body:"تواصل مع الدعم برقم الطلب والمنتج المعني وسبب الطلب قبل إعادة أي منتج."},{heading:"المراجعة",body:"يراجع فريق المتجر الطلب ويؤكد الخطوات التالية. لا ترسل المنتجات إلى عنوان لم يؤكده الدعم."},{heading:"المبالغ المستردة",body:"لا يتم تحصيل مدفوعات إلكترونية حالياً، لذلك لا تتوفر عمليات استرداد عبر الموقع في هذه المرحلة."}]}}
 };
-export function StoreInfoPage({page}:{page:keyof typeof content}){const{language}=useLanguage();const ar=language==="ar";const data=content[page][ar?"ar":"en"];return <main className="min-h-screen bg-[#f7f7f4]"><StorefrontHeader/><div className="mx-auto max-w-4xl px-5 py-14 sm:px-8"><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#719b3f]">SPORT STORE / {page.toUpperCase()}</p><h1 className="mt-4 text-5xl font-black tracking-[-.07em] sm:text-6xl">{data.title}</h1><p className="mt-6 max-w-2xl text-base leading-8 text-black/55">{data.intro}</p><div className="mt-10 space-y-4">{data.sections.map(s=><section key={s.heading} className="rounded-2xl border border-black/10 bg-white p-6"><h2 className="text-lg font-black">{s.heading}</h2><p className="mt-3 text-sm leading-7 text-black/60">{s.body}</p></section>)}</div></div></main>}
+type RemotePage = { slug: string; title: string; titleAr?: string | null; body: string; bodyAr?: string | null };
+
+export function StoreInfoPage({ page }: { page: keyof typeof content }) {
+  const { language } = useLanguage();
+  const ar = language === "ar";
+  const fallback = content[page][ar ? "ar" : "en"];
+  const [remote, setRemote] = useState<RemotePage | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const api = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://sport-store-api.onrender.com").replace(/\/$/, "");
+    fetch(api + "/api/v1/content/" + page, { signal: controller.signal, cache: "no-store" })
+      .then(async response => { if (!response.ok) return null; return await response.json() as RemotePage; })
+      .then(setRemote)
+      .catch(error => { if (error instanceof Error && error.name !== "AbortError") setRemote(null); });
+    return () => controller.abort();
+  }, [page]);
+
+  const title = remote ? (ar ? remote.titleAr || remote.title : remote.title) : fallback.title;
+  const body = remote ? (ar ? remote.bodyAr || remote.body : remote.body) : null;
+  const intro = fallback.intro;
+
+  return <main className="min-h-screen bg-[#f7f7f4]"><StorefrontHeader /><div className="mx-auto max-w-4xl px-5 py-14 sm:px-8">
+    <p className="text-[10px] font-black uppercase tracking-[.2em] text-[#719b3f]">SPORT STORE / {page.toUpperCase()}</p>
+    <h1 className="mt-4 text-5xl font-black tracking-[-.07em] sm:text-6xl">{title}</h1>
+    {remote ? <article className="mt-8 rounded-2xl border border-black/10 bg-white p-7 text-sm leading-8 text-black/65 whitespace-pre-wrap">{body}</article> : <>
+      <p className="mt-6 max-w-2xl text-base leading-8 text-black/55">{intro}</p>
+      <div className="mt-10 space-y-4">{fallback.sections.map(section => <section key={section.heading} className="rounded-2xl border border-black/10 bg-white p-6"><h2 className="text-lg font-black">{section.heading}</h2><p className="mt-3 text-sm leading-7 text-black/60">{section.body}</p></section>)}</div>
+    </>}
+  </div></main>;
+}

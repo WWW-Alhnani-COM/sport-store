@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SportStore.Domain.Catalog;
 using SportStore.Domain.Customers;
 using SportStore.Domain.Operations;
+using SportStore.Domain.Storefront;
 
 namespace SportStore.Infrastructure.Persistence;
 
@@ -15,9 +16,36 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<StoreContentPage> StoreContentPages => Set<StoreContentPage>();
+    public DbSet<StoreBanner> StoreBanners => Set<StoreBanner>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<StoreContentPage>(entity =>
+        {
+            entity.ToTable("store_content_pages");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Slug).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.TitleAr).HasMaxLength(200);
+            entity.Property(x => x.Body).HasMaxLength(20000).IsRequired();
+            entity.Property(x => x.BodyAr).HasMaxLength(20000);
+            entity.HasIndex(x => x.Slug).IsUnique();
+            entity.HasIndex(x => new { x.IsPublished, x.UpdatedAt });
+        });
+        modelBuilder.Entity<StoreBanner>(entity =>
+        {
+            entity.ToTable("store_banners");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.TitleAr).HasMaxLength(200);
+            entity.Property(x => x.Subtitle).HasMaxLength(500);
+            entity.Property(x => x.SubtitleAr).HasMaxLength(500);
+            entity.Property(x => x.ImageUrl).HasMaxLength(2048);
+            entity.Property(x => x.MobileImageUrl).HasMaxLength(2048);
+            entity.Property(x => x.LinkUrl).HasMaxLength(2048);
+            entity.HasIndex(x => new { x.IsActive, x.SortOrder });
+        });
         modelBuilder.Entity<Customer>(entity =>
         {
             entity.ToTable("customers");
