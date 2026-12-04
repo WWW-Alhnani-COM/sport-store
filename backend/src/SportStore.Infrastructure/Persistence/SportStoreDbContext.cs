@@ -9,6 +9,7 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
 {
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerFavorite> CustomerFavorites => Set<CustomerFavorite>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<Order> Orders => Set<Order>();
@@ -26,6 +27,14 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
             entity.Property(x => x.Phone).HasMaxLength(40);
             entity.HasIndex(x => x.NormalizedEmail).IsUnique();
+        });
+        modelBuilder.Entity<CustomerFavorite>(entity =>
+        {
+            entity.ToTable("customer_favorites");
+            entity.HasKey(x => new { x.CustomerId, x.ProductId });
+            entity.HasIndex(x => new { x.ProductId, x.CreatedAt });
+            entity.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<Category>(entity =>
         {
