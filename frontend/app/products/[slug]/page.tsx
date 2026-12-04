@@ -18,6 +18,7 @@ type ProductDetails = {
   description: string;
   descriptionAr?: string | null;
   imageUrl?: string | null;
+  images?: string[];
   basePrice: number;
   currency: string;
   stockQuantity: number;
@@ -35,6 +36,7 @@ export default function ProductDetailsPage() {
   const [failed, setFailed] = useState(false);
   const [added, setAdded] = useState(false);
   const [favorite, setFavorite] = useState(false);
+  const [selectedImage, setSelectedImage] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,7 +50,7 @@ export default function ProductDetailsPage() {
         if (!response.ok) throw new Error("Product request failed");
         return (await response.json()) as ProductDetails;
       })
-      .then((value) => { setProduct(value); if (value) void syncFavorites().then(() => setFavorite(isFavorite(value.id))); })
+      .then((value) => { setProduct(value); if (value) { setSelectedImage(value.imageUrl || value.images?.[0] || ""); void syncFavorites().then(() => setFavorite(isFavorite(value.id))); } })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return;
         setFailed(true);
@@ -70,7 +72,7 @@ export default function ProductDetailsPage() {
       : failed ? <div className="py-24 text-center"><h1 className="text-2xl font-black">{ar ? "تعذر تحميل المنتج" : "Unable to load product"}</h1><p className="mt-3 text-sm text-black/50">{ar ? "تحقق من اتصال المتجر ثم حاول مجدداً." : "Check the store connection and try again."}</p></div>
       : !product ? <div className="py-24 text-center"><h1 className="text-2xl font-black">{ar ? "المنتج غير موجود" : "Product not found"}</h1><Link href="/categories" className="mt-5 inline-block text-sm underline">{ar ? "العودة للتصنيفات" : "Back to categories"}</Link></div>
       : <div className="mt-8 grid gap-8 md:grid-cols-2 md:gap-14">
-        <div className="overflow-hidden rounded-[2rem] bg-[#eeeeea]">{product.imageUrl ? <img src={product.imageUrl} alt={title} className="aspect-square h-full w-full object-cover" /> : <div className="flex aspect-square items-center justify-center text-xs font-bold uppercase tracking-[0.3em] text-black/25">Sport Store</div>}</div>
+        <div><div className="overflow-hidden rounded-[2rem] bg-[#eeeeea]">{selectedImage ? <img src={selectedImage} alt={title} className="aspect-square h-full w-full object-cover" /> : <div className="flex aspect-square items-center justify-center text-xs font-bold uppercase tracking-[0.3em] text-black/25">Sport Store</div>}</div>{[...(product.imageUrl ? [product.imageUrl] : []), ...(product.images || [])].filter((url, index, all) => all.indexOf(url) === index).length > 1 && <div className="mt-3 grid grid-cols-5 gap-2">{[...(product.imageUrl ? [product.imageUrl] : []), ...(product.images || [])].filter((url, index, all) => all.indexOf(url) === index).map((url, index) => <button key={url} type="button" onClick={() => setSelectedImage(url)} className={`aspect-square overflow-hidden rounded-xl border ${selectedImage === url ? "border-[#719b3f] ring-2 ring-[#719b3f]/20" : "border-black/10"}`} aria-label={ar ? `الصورة ${index + 1}` : `Image ${index + 1}`}><img src={url} alt="" className="h-full w-full object-cover"/></button>)}</div>}</div>
         <section className="flex flex-col justify-center py-4">
           {product.category && <Link href={`/categories/${product.category.slug}`} className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#719b3f]">{ar ? product.category.nameAr || product.category.name : product.category.name}</Link>}
           <h1 className="mt-4 text-4xl font-black tracking-[-0.06em] sm:text-6xl">{title}</h1>
