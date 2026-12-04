@@ -11,4 +11,10 @@ public sealed class OrderItem
     public decimal UnitPrice { get; private set; }
     public decimal LineTotal { get; private set; }
     private OrderItem() { }
+    public OrderItem(Guid? productId, string productName, string sku, int quantity, decimal unitPrice)
+    {
+        if (quantity < 1) throw new ArgumentOutOfRangeException(nameof(quantity));
+        if (unitPrice < 0) throw new ArgumentOutOfRangeException(nameof(unitPrice));
+        ProductId = productId; ProductName = productName; Sku = sku; Quantity = quantity; UnitPrice = unitPrice; LineTotal = unitPrice * quantity;
+    }
 }

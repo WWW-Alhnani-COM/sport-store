@@ -1,0 +1,179 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using SportStore.Domain.Customers;
+using SportStore.Domain.Operations;
+using SportStore.Infrastructure.Persistence;
+
+namespace SportStore.Api;
+
+public static class CustomerCommerceEndpoints
+{
+    public static IEndpointRouteBuilder MapCustomerCommerce(this IEndpointRouteBuilder endpoints)
+    {
+        var account = endpoints.MapGroup("/api/v1/account");
+        account.MapPost("/register", async Task<IResult> (RegisterRequest request, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            if (!AuthConfigured(config)) return Results.Problem("Customer authentication is not configured.", statusCode: 503);
+            if (string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Trim().Length > 180 ||
+                !System.Text.RegularExpressions.Regex.IsMatch(request.Email ?? "", @"^[^\s@]+@[^\s@]+\.[^\s@]+$") ||
+                string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 10 || request.Password.Length > 128)
+                return Results.BadRequest(new { message = "Enter a valid name and email; password must be 10–128 characters." });
+            var email = request.Email.Trim();
+            var normalized = email.ToUpperInvariant();
+            if (await db.Customers.AnyAsync(x => x.NormalizedEmail == normalized, ct))
+                return Results.Conflict(new { message = "An account with this email already exists." });
+            var customer = new Customer(request.FullName, email, Passwords.Hash(request.Password), request.Phone);
+            db.Customers.Add(customer);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { token = Tokens.Create(customer.Id, config), customer = new { customer.Id, customer.FullName, customer.Email, customer.Phone } });
+        });
+
+        account.MapPost("/login", async Task<IResult> (LoginRequest request, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            if (!AuthConfigured(config)) return Results.Problem("Customer authentication is not configured.", statusCode: 503);
+            var normalized = (request.Email ?? "").Trim().ToUpperInvariant();
+            var customer = await db.Customers.SingleOrDefaultAsync(x => x.NormalizedEmail == normalized, ct);
+            if (customer is null || !Passwords.Verify(request.Password ?? "", customer.PasswordHash))
+                return Results.Unauthorized();
+            return Results.Ok(new { token = Tokens.Create(customer.Id, config), customer = new { customer.Id, customer.FullName, customer.Email, customer.Phone } });
+        });
+
+        account.MapGet("/me", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            var customer = await db.Customers.AsNoTracking().Where(x => x.Id == id)
+                .Select(x => new { x.Id, x.FullName, x.Email, x.Phone, x.CreatedAt }).SingleOrDefaultAsync(ct);
+            return customer is null ? Results.Unauthorized() : Results.Ok(customer);
+        });
+
+        account.MapPut("/me", async Task<IResult> (ProfileRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Trim().Length > 180)
+                return Results.BadRequest(new { message = "A valid full name is required." });
+            var customer = await db.Customers.SingleOrDefaultAsync(x => x.Id == id, ct);
+            if (customer is null) return Results.Unauthorized();
+            customer.UpdateProfile(request.FullName, request.Phone);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { customer.Id, customer.FullName, customer.Email, customer.Phone });
+        });
+
+        account.MapGet("/orders", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+            if (customer is null) return Results.Unauthorized();
+            var orders = await db.Orders.AsNoTracking().Where(x => x.CustomerEmail == customer.Email)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.Id, x.OrderNumber, x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.Total, x.CreatedAt,
+                    Items = x.Items.Select(i => new { i.ProductName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) }).ToListAsync(ct);
+            return Results.Ok(orders);
+        });
+
+        endpoints.MapPost("/api/v1/checkout", async Task<IResult> (CheckoutRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            if (request.Items is null || request.Items.Count is < 1 or > 50)
+                return Results.BadRequest(new { message = "The cart must contain between 1 and 50 product lines." });
+            var customer = await db.Customers.SingleOrDefaultAsync(x => x.Id == id, ct);
+            if (customer is null) return Results.Unauthorized();
+            var requested = request.Items.GroupBy(x => x.ProductId).Select(g => new { ProductId = g.Key, Quantity = g.Sum(x => x.Quantity) }).ToList();
+            if (requested.Any(x => x.Quantity is < 1 or > 99)) return Results.BadRequest(new { message = "Invalid product quantity." });
+            var ids = requested.Select(x => x.ProductId).ToList();
+            var products = await db.Products.Where(x => ids.Contains(x.Id) && x.IsPublished).ToListAsync(ct);
+            if (products.Count != ids.Count) return Results.Conflict(new { message = "One or more products are unavailable." });
+            foreach (var item in requested)
+            {
+                var product = products.Single(x => x.Id == item.ProductId);
+                if (product.StockQuantity < item.Quantity) return Results.Conflict(new { message = $"Insufficient stock for {product.Name}." });
+            }
+            var currencies = products.Select(x => x.Currency).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (currencies.Count != 1) return Results.BadRequest(new { message = "Products in one order must use the same currency." });
+            var lines = requested.Select(item =>
+            {
+                var product = products.Single(x => x.Id == item.ProductId);
+                return new OrderItem(product.Id, product.Name, product.Sku, item.Quantity, product.BasePrice);
+            }).ToList();
+            var subtotal = lines.Sum(x => x.LineTotal);
+            var order = new Order(customer.FullName, customer.Email, customer.Phone, currencies[0], subtotal, 0m, lines);
+            foreach (var item in requested)
+            {
+                var product = products.Single(x => x.Id == item.ProductId);
+                product.AdjustStock(-item.Quantity);
+                db.InventoryMovements.Add(new InventoryMovement(product.Id, product.Name, product.Sku, -item.Quantity,
+                    product.StockQuantity, "OrderPlaced", order.OrderNumber));
+            }
+            db.Orders.Add(order);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/v1/account/orders", new { order.Id, order.OrderNumber, order.Status, order.PaymentStatus, order.Currency, order.Subtotal, order.Total, order.CreatedAt });
+        });
+
+        return endpoints;
+    }
+
+    private static bool AuthConfigured(IConfiguration config) => (config["CustomerAuth:SigningKey"]?.Length ?? 0) >= 32;
+    public sealed record RegisterRequest(string FullName, string Email, string Password, string? Phone);
+    public sealed record LoginRequest(string Email, string Password);
+    public sealed record ProfileRequest(string FullName, string? Phone);
+    public sealed record CheckoutLine(Guid ProductId, int Quantity);
+    public sealed record CheckoutRequest(List<CheckoutLine> Items);
+
+    private static class Passwords
+    {
+        private const int Iterations = 210000;
+        public static string Hash(string password)
+        {
+            var salt = RandomNumberGenerator.GetBytes(16);
+            var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, 32);
+            return $"{Iterations}.{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
+        }
+        public static bool Verify(string password, string encoded)
+        {
+            try
+            {
+                var parts = encoded.Split('.');
+                if (parts.Length != 3 || !int.TryParse(parts[0], out var iterations) || iterations < 100000) return false;
+                var salt = Convert.FromBase64String(parts[1]);
+                var expected = Convert.FromBase64String(parts[2]);
+                var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
+                return CryptographicOperations.FixedTimeEquals(actual, expected);
+            }
+            catch { return false; }
+        }
+    }
+
+    private static class Tokens
+    {
+        public static string Create(Guid customerId, IConfiguration config)
+        {
+            var expiry = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{customerId:N}|{expiry}")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var signature = HMACSHA256.HashData(Encoding.UTF8.GetBytes(config["CustomerAuth:SigningKey"]!), Encoding.UTF8.GetBytes(payload));
+            var encoded = Convert.ToBase64String(signature).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return $"{payload}.{encoded}";
+        }
+        public static Guid? ReadCustomerId(HttpContext http, IConfiguration config)
+        {
+            if (!AuthConfigured(config) || !http.Request.Headers["Authorization"].ToString().StartsWith("Bearer ", StringComparison.Ordinal)) return null;
+            var parts = http.Request.Headers.Authorization.ToString()[7..].Split('.');
+            if (parts.Length != 2) return null;
+            try
+            {
+                var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(config["CustomerAuth:SigningKey"]!), Encoding.UTF8.GetBytes(parts[0]));
+                var supplied = Convert.FromBase64String(parts[1].Replace('-', '+').Replace('_', '/') + new string('=', (4 - parts[1].Length % 4) % 4));
+                if (!CryptographicOperations.FixedTimeEquals(expected, supplied)) return null;
+                var payload = parts[0].Replace('-', '+').Replace('_', '/') + new string('=', (4 - parts[0].Length % 4) % 4);
+                var fields = Encoding.UTF8.GetString(Convert.FromBase64String(payload)).Split('|');
+                if (fields.Length != 2 || !Guid.TryParseExact(fields[0], "N", out var id) ||
+                    !long.TryParse(fields[1], out var expiry) || expiry < DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;
+                return id;
+            }
+            catch { return null; }
+        }
+    }
+}

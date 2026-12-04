@@ -1,0 +1,1 @@
+export default function Loading(){return <main className="min-h-[60vh] animate-pulse bg-[#f7f7f4] p-8"><div className="mx-auto max-w-6xl"><div className="h-8 w-48 rounded bg-black/10"/><div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">{Array.from({length:8}).map((_,i)=><div key={i} className="aspect-[4/5] rounded-2xl bg-black/5"/>)}</div></div></main>}

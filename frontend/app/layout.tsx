@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LanguageProvider } from "../components/language-provider";
 import "./globals.css";
+import { StorefrontFooter } from "../components/storefront-footer";
 
 export const metadata: Metadata = {
   title: "SPORT STORE — Move Beyond Limits",
@@ -11,7 +12,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" dir="ltr" suppressHydrationWarning>
       <body>
-        <LanguageProvider>{children}</LanguageProvider>
+        <LanguageProvider>{children}<StorefrontFooter /></LanguageProvider>
       </body>
     </html>
   );

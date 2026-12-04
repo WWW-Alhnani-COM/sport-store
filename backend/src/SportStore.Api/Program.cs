@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SportStore.Infrastructure;
+using SportStore.Api;
 using SportStore.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -135,6 +136,37 @@ admin.MapGet("/categories", async (SportStoreDbContext db, CancellationToken ct)
     Results.Ok(await db.Categories.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
         .Select(x => new { x.Id, x.Name, x.NameAr, x.Slug, x.IsActive }).ToListAsync(ct)));
 
+
+admin.MapGet("/dashboard", async (SportStoreDbContext db, CancellationToken ct) =>
+{
+    var totalProducts = await db.Products.CountAsync(ct);
+    var publishedProducts = await db.Products.CountAsync(x => x.IsPublished, ct);
+    var totalOrders = await db.Orders.CountAsync(ct);
+    var pendingOrders = await db.Orders.CountAsync(x => x.Status == "Pending", ct);
+    var totalCustomers = await db.Customers.CountAsync(ct);
+    var revenue = await db.Orders.Where(x => x.Status != "Cancelled").SumAsync(x => (decimal?)x.Total, ct) ?? 0m;
+    return Results.Ok(new { totalProducts, publishedProducts, totalOrders, pendingOrders, totalCustomers, revenue });
+});
+
+admin.MapGet("/customers", async (int? take, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var limit = Math.Clamp(take ?? 100, 1, 500);
+    return Results.Ok(await db.Customers.AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(limit)
+        .Select(x => new { x.Id, x.FullName, x.Email, x.Phone, x.CreatedAt }).ToListAsync(ct));
+});
+
+admin.MapPost("/categories", async (CategoryWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Slug) || request.Name.Length > 120 || request.Slug.Length > 140)
+        return Results.BadRequest(new { message = "A valid category name and slug are required." });
+    var slug = request.Slug.Trim().ToLowerInvariant();
+    if (await db.Categories.AnyAsync(x => x.Slug == slug, ct)) return Results.Conflict(new { message = "Category slug already exists." });
+    var category = new SportStore.Domain.Catalog.Category(request.Name, slug, request.Description);
+    db.Categories.Add(category);
+    await db.SaveChangesAsync(ct);
+    return Results.Created($"/api/v1/categories/{category.Slug}", new { category.Id, category.Name, category.Slug });
+});
+
 admin.MapGet("/products", async (SportStoreDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Products.AsNoTracking().OrderByDescending(x => x.CreatedAt)
         .Select(x => new {
@@ -246,6 +278,8 @@ admin.MapPut("/orders/{id:guid}/status", async (Guid id, OrderStatusRequest requ
     return Results.NoContent();
 });
 
+app.MapCustomerCommerce();
+
 app.Run();
 
 static Dictionary<string, string[]>? ValidateProduct(ProductWriteRequest request)
@@ -268,3 +302,4 @@ public sealed record ProductWriteRequest(
 
 public sealed record InventoryAdjustmentRequest(Guid ProductId, int QuantityChange, string Reason, string? Note);
 public sealed record OrderStatusRequest(string Status);
+public sealed record CategoryWriteRequest(string Name, string Slug, string? Description);
