@@ -19,9 +19,26 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<StoreContentPage> StoreContentPages => Set<StoreContentPage>();
     public DbSet<StoreBanner> StoreBanners => Set<StoreBanner>();
+    public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<StoreSettings>(entity =>
+        {
+            entity.ToTable("store_settings");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.StoreName).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.StoreNameAr).HasMaxLength(200);
+            entity.Property(x => x.LogoUrl).HasMaxLength(2048);
+            entity.Property(x => x.SupportEmail).HasMaxLength(254);
+            entity.Property(x => x.SupportPhone).HasMaxLength(40);
+            entity.Property(x => x.WhatsAppNumber).HasMaxLength(40);
+            entity.Property(x => x.DefaultCurrency).HasMaxLength(3).IsRequired();
+            entity.Property(x => x.DefaultShippingFee).HasPrecision(18, 2);
+            entity.Property(x => x.FreeShippingThreshold).HasPrecision(18, 2);
+            entity.Property(x => x.ShippingNotice).HasMaxLength(1000);
+            entity.Property(x => x.ShippingNoticeAr).HasMaxLength(1000);
+        });
         modelBuilder.Entity<StoreContentPage>(entity =>
         {
             entity.ToTable("store_content_pages");
