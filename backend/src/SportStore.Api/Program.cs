@@ -36,12 +36,26 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "spor
    .WithName("Health");
 
 var v1 = app.MapGroup("/api/v1");
-v1.MapGet("/storefront/config", () => Results.Ok(new {
-    market = "global",
-    supportedCurrencies = new[] { "USD", "EUR", "GBP", "SAR", "AED" },
-    defaultCurrency = "USD",
-    paymentsEnabled = false
-})).WithName("GetStorefrontConfig");
+v1.MapGet("/storefront/config", async (SportStoreDbContext db, CancellationToken ct) =>
+{
+    var settings = await db.StoreSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
+    return Results.Ok(new {
+        market = "global",
+        supportedCurrencies = new[] { "USD", "EUR", "GBP", "SAR", "AED" },
+        defaultCurrency = settings?.DefaultCurrency ?? "USD",
+        storeName = settings?.StoreName ?? "SPORT STORE",
+        storeNameAr = settings?.StoreNameAr ?? "سبورت ستور",
+        logoUrl = settings?.LogoUrl,
+        supportEmail = settings?.SupportEmail,
+        supportPhone = settings?.SupportPhone,
+        whatsAppNumber = settings?.WhatsAppNumber,
+        defaultShippingFee = settings?.DefaultShippingFee ?? 0m,
+        freeShippingThreshold = settings?.FreeShippingThreshold,
+        shippingNotice = settings?.ShippingNotice,
+        shippingNoticeAr = settings?.ShippingNoticeAr,
+        paymentsEnabled = false
+    });
+}).WithName("GetStorefrontConfig");
 
 v1.MapGet("/storefront/banners", async (SportStoreDbContext db, CancellationToken ct) =>
 {
@@ -151,6 +165,35 @@ admin.AddEndpointFilter(async (context, next) =>
     if (expected.Length != actual.Length || !CryptographicOperations.FixedTimeEquals(expected, actual))
         return Results.Unauthorized();
     return await next(context);
+});
+
+admin.MapGet("/settings", async (SportStoreDbContext db, CancellationToken ct) =>
+{
+    var settings = await db.StoreSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
+    return settings is null ? Results.Problem("Store settings are not initialized.", statusCode: 503) : Results.Ok(new {
+        settings.StoreName, settings.StoreNameAr, settings.LogoUrl, settings.SupportEmail, settings.SupportPhone,
+        settings.WhatsAppNumber, settings.DefaultCurrency, settings.DefaultShippingFee, settings.FreeShippingThreshold,
+        settings.ShippingNotice, settings.ShippingNoticeAr
+    });
+});
+
+admin.MapPut("/settings", async (StoreSettingsWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.StoreName) || request.StoreName.Length > 200 ||
+        request.StoreNameAr?.Length > 200 || request.LogoUrl is { Length: > 2048 } ||
+        request.SupportEmail is { Length: > 254 } || request.SupportPhone is { Length: > 40 } ||
+        request.WhatsAppNumber is { Length: > 40 } || string.IsNullOrWhiteSpace(request.DefaultCurrency) ||
+        request.DefaultCurrency.Length != 3 || request.DefaultShippingFee < 0 ||
+        request.FreeShippingThreshold < 0 || request.ShippingNotice is { Length: > 1000 } ||
+        request.ShippingNoticeAr is { Length: > 1000 })
+        return Results.BadRequest(new { message = "One or more store settings are invalid." });
+    var settings = await db.StoreSettings.SingleOrDefaultAsync(x => x.Id == 1, ct);
+    if (settings is null) return Results.Problem("Store settings are not initialized.", statusCode: 503);
+    settings.Update(request.StoreName, request.StoreNameAr, request.LogoUrl, request.SupportEmail,
+        request.SupportPhone, request.WhatsAppNumber, request.DefaultCurrency, request.DefaultShippingFee,
+        request.FreeShippingThreshold, request.ShippingNotice, request.ShippingNoticeAr);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
 });
 
 admin.MapGet("/content", async (SportStoreDbContext db, CancellationToken ct) =>
@@ -478,3 +521,4 @@ public sealed record OrderStatusRequest(string Status);
 public sealed record CategoryWriteRequest(string Name, string Slug, string? Description, string? NameAr = null, string? DescriptionAr = null, string? ImageUrl = null, int SortOrder = 0, bool IsActive = true);
 public sealed record ContentPageWriteRequest(string Slug, string Title, string? TitleAr, string Body, string? BodyAr, bool IsPublished);
 public sealed record BannerWriteRequest(string Title, string? TitleAr, string? Subtitle, string? SubtitleAr, string? ImageUrl, string? MobileImageUrl, string? LinkUrl, int SortOrder, bool IsActive, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt);
+public sealed record StoreSettingsWriteRequest(string StoreName, string? StoreNameAr, string? LogoUrl, string? SupportEmail, string? SupportPhone, string? WhatsAppNumber, string DefaultCurrency, decimal DefaultShippingFee, decimal? FreeShippingThreshold, string? ShippingNotice, string? ShippingNoticeAr);
