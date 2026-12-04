@@ -195,7 +195,7 @@ public static class CustomerCommerceEndpoints
             var ids = requested.Select(x => x.ProductId).Distinct().ToList();
             var products = await db.Products.Where(x => ids.Contains(x.Id) && x.IsPublished).ToListAsync(ct);
             if (products.Count != ids.Count) return Results.Conflict(new { message = "One or more products are unavailable." });
-            var variants = await db.ProductVariants.Where(x => ids.Contains(x.ProductId) && x.IsActive).ToListAsync(ct);
+            var variants = await db.ProductVariants.Where(x => ids.Contains(x.ProductId)).ToListAsync(ct);
             foreach (var product in products)
             {
                 var productLines = requested.Where(x => x.ProductId == product.Id).ToList();
@@ -209,7 +209,7 @@ public static class CustomerCommerceEndpoints
                 foreach (var line in productLines.Where(x => x.VariantId.HasValue))
                 {
                     var variant = productVariants.SingleOrDefault(x => x.Id == line.VariantId);
-                    if (variant is null) return Results.Conflict(new { message = "One or more selected variants are unavailable." });
+                    if (variant is null || !variant.IsActive) return Results.Conflict(new { message = "One or more selected variants are unavailable." });
                     if (variant.StockQuantity < line.Quantity) return Results.Conflict(new { message = $"Insufficient stock for {variant.Name}." });
                 }
             }
