@@ -10,6 +10,7 @@ const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://sport-store-api.on
 type Category = { id: string; name: string; nameAr?: string | null; slug: string; description?: string | null; descriptionAr?: string | null };
 type Product = { id: string; name: string; nameAr?: string | null; slug: string; imageUrl?: string | null; basePrice: number; currency: string; stockQuantity: number; category?: { name: string; nameAr?: string | null } | null };
 type ProductResponse = { items: Product[] };
+type Banner = { id: string; title: string; titleAr?: string | null; subtitle?: string | null; subtitleAr?: string | null; imageUrl?: string | null; mobileImageUrl?: string | null; linkUrl?: string | null };
 
 
 export default function HomePage() {
@@ -17,13 +18,15 @@ export default function HomePage() {
   const ar = language === "ar";
   const [categories, setCategories] = useState<Category[]>([]);
   const [featured, setFeatured] = useState<Product[]>([]);
+  const [banners, setBanners] = useState<Banner[]>([]);
   const [catalogError, setCatalogError] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
       fetch(API + "/api/v1/categories", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) throw new Error("Categories unavailable"); return await response.json() as Category[]; }),
       fetch(API + "/api/v1/products?sort=featured&page=1&pageSize=8", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) throw new Error("Products unavailable"); return await response.json() as ProductResponse; }),
-    ]).then(([categoryRows, productRows]) => { setCategories(categoryRows); setFeatured(productRows.items || []); })
+      fetch(API + "/api/v1/storefront/banners", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) return [] as Banner[]; return await response.json() as Banner[]; }),
+    ]).then(([categoryRows, productRows, bannerRows]) => { setCategories(categoryRows); setFeatured(productRows.items || []); setBanners(bannerRows || []); })
       .catch(error => { if (error instanceof Error && error.name !== "AbortError") setCatalogError(true); });
     return () => controller.abort();
   }, []);
@@ -31,6 +34,13 @@ export default function HomePage() {
     <main id="top" className="overflow-hidden">
       <div className="bg-[#101010] px-4 py-2.5 text-center text-[9px] font-bold uppercase tracking-[0.22em] text-white sm:text-[10px]">{ar ? "مصمم للحركة ✳ مستلزمات رياضية حول العالم" : "Built for movement ✳ Worldwide sports essentials"}</div>
       <StorefrontHeader />
+      {banners[0] && <section className="relative mx-auto mt-5 max-w-[1440px] overflow-hidden rounded-2xl bg-[#101010] text-white">
+        {banners[0].imageUrl && <picture><source media="(max-width: 640px)" srcSet={banners[0].mobileImageUrl || banners[0].imageUrl} /><img src={banners[0].imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-65" /></picture>}
+        <a href={banners[0].linkUrl || "/products"} className="relative z-10 flex min-h-[150px] flex-col justify-center gap-2 px-7 py-8 sm:min-h-[190px] sm:px-12">
+          <h2 className="max-w-3xl text-2xl font-black sm:text-4xl">{ar ? banners[0].titleAr || banners[0].title : banners[0].title}</h2>
+          {(banners[0].subtitle || banners[0].subtitleAr) && <p className="max-w-2xl text-sm text-white/80">{ar ? banners[0].subtitleAr || banners[0].subtitle : banners[0].subtitle}</p>}
+        </a>
+      </section>}
       <section className="relative mx-auto grid min-h-[640px] max-w-[1440px] items-center gap-8 px-5 py-16 sm:px-8 lg:min-h-[700px] lg:grid-cols-[1.05fr_.95fr] lg:px-12 lg:py-20">
         <div className="relative z-10 max-w-[720px]">
           <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-black/10 px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.17em] text-black/60"><span className="h-1.5 w-1.5 rounded-full bg-[#8fc64b]" />{ar ? "حركتك. معاييرك." : "Your movement. Your standard."}</div>
