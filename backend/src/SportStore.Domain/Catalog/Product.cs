@@ -20,4 +20,30 @@ public sealed class Product
     public DateTimeOffset CreatedAt { get; private set; } = DateTimeOffset.UtcNow;
 
     private Product() { }
+
+    public Product(string name, string slug, string sku, string description, decimal basePrice,
+        string currency, int stockQuantity, Guid? categoryId)
+    {
+        Update(name, null, slug, sku, description, null, null, basePrice, currency,
+            stockQuantity, false, false, categoryId);
+    }
+
+    public void Update(string name, string? nameAr, string slug, string sku, string description,
+        string? descriptionAr, string? imageUrl, decimal basePrice, string currency,
+        int stockQuantity, bool isFeatured, bool isPublished, Guid? categoryId)
+    {
+        Name = name.Trim();
+        NameAr = string.IsNullOrWhiteSpace(nameAr) ? null : nameAr.Trim();
+        Slug = slug.Trim().ToLowerInvariant();
+        Sku = sku.Trim().ToUpperInvariant();
+        Description = description.Trim();
+        DescriptionAr = string.IsNullOrWhiteSpace(descriptionAr) ? null : descriptionAr.Trim();
+        ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
+        BasePrice = basePrice;
+        Currency = currency.Trim().ToUpperInvariant();
+        StockQuantity = stockQuantity;
+        IsFeatured = isFeatured;
+        IsPublished = isPublished;
+        CategoryId = categoryId;
+    }
 }

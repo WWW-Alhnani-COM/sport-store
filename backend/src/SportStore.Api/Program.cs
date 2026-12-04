@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SportStore.Infrastructure;
 using SportStore.Infrastructure.Persistence;
@@ -65,14 +67,8 @@ v1.MapGet("/categories/{slug}", async (string slug, SportStoreDbContext db, Canc
 }).WithName("GetCategoryBySlug");
 
 v1.MapGet("/products", async (
-    string? category,
-    string? search,
-    decimal? minPrice,
-    decimal? maxPrice,
-    string? sort,
-    int? page,
-    int? pageSize,
-    SportStoreDbContext db,
+    string? category, string? search, decimal? minPrice, decimal? maxPrice,
+    string? sort, int? page, int? pageSize, SportStoreDbContext db,
     CancellationToken cancellationToken) =>
 {
     var currentPage = Math.Max(1, page ?? 1);
@@ -84,14 +80,11 @@ v1.MapGet("/products", async (
     {
         var term = search.Trim();
         query = query.Where(x => x.Name.Contains(term) ||
-            (x.NameAr != null && x.NameAr.Contains(term)) ||
-            x.Sku.Contains(term) ||
-            x.Description.Contains(term) ||
-            (x.DescriptionAr != null && x.DescriptionAr.Contains(term)));
+            (x.NameAr != null && x.NameAr.Contains(term)) || x.Sku.Contains(term) ||
+            x.Description.Contains(term) || (x.DescriptionAr != null && x.DescriptionAr.Contains(term)));
     }
     if (minPrice.HasValue) query = query.Where(x => x.BasePrice >= minPrice.Value);
     if (maxPrice.HasValue) query = query.Where(x => x.BasePrice <= maxPrice.Value);
-
     query = (sort ?? "featured").ToLowerInvariant() switch
     {
         "price-asc" => query.OrderBy(x => x.BasePrice),
@@ -99,17 +92,15 @@ v1.MapGet("/products", async (
         "newest" => query.OrderByDescending(x => x.CreatedAt),
         _ => query.OrderByDescending(x => x.IsFeatured).ThenByDescending(x => x.CreatedAt)
     };
-
     var total = await query.CountAsync(cancellationToken);
     var items = await query.Skip((currentPage - 1) * currentPageSize).Take(currentPageSize)
         .Select(x => new {
             x.Id, x.Name, x.NameAr, x.Slug, x.Sku, x.Description, x.DescriptionAr,
             x.ImageUrl, x.BasePrice, x.Currency, x.StockQuantity, x.IsFeatured,
             Category = x.Category == null ? null : new { x.Category.Name, x.Category.NameAr, x.Category.Slug }
-        })
-        .ToListAsync(cancellationToken);
-
-    return Results.Ok(new { items, page = currentPage, pageSize = currentPageSize, total, totalPages = (int)Math.Ceiling(total / (double)currentPageSize) });
+        }).ToListAsync(cancellationToken);
+    return Results.Ok(new { items, page = currentPage, pageSize = currentPageSize, total,
+        totalPages = (int)Math.Ceiling(total / (double)currentPageSize) });
 }).WithName("GetProducts");
 
 v1.MapGet("/products/{slug}", async (string slug, SportStoreDbContext db, CancellationToken cancellationToken) =>
@@ -120,9 +111,98 @@ v1.MapGet("/products/{slug}", async (string slug, SportStoreDbContext db, Cancel
             x.Id, x.Name, x.NameAr, x.Slug, x.Sku, x.Description, x.DescriptionAr,
             x.ImageUrl, x.BasePrice, x.Currency, x.StockQuantity, x.IsFeatured,
             Category = x.Category == null ? null : new { x.Category.Name, x.Category.NameAr, x.Category.Slug }
-        })
-        .SingleOrDefaultAsync(cancellationToken);
+        }).SingleOrDefaultAsync(cancellationToken);
     return product is null ? Results.NotFound() : Results.Ok(product);
 }).WithName("GetProductBySlug");
 
+// Admin catalog endpoints are disabled until a strong API key is configured on the API host.
+var admin = v1.MapGroup("/admin");
+admin.AddEndpointFilter(async (context, next) =>
+{
+    var configuredKey = builder.Configuration["Admin:ApiKey"];
+    if (string.IsNullOrWhiteSpace(configuredKey) || configuredKey.Length < 32)
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    if (!context.HttpContext.Request.Headers.TryGetValue("X-Admin-Key", out var suppliedKey))
+        return Results.Unauthorized();
+    var expected = Encoding.UTF8.GetBytes(configuredKey);
+    var actual = Encoding.UTF8.GetBytes(suppliedKey.ToString());
+    if (expected.Length != actual.Length || !CryptographicOperations.FixedTimeEquals(expected, actual))
+        return Results.Unauthorized();
+    return await next(context);
+});
+
+admin.MapGet("/categories", async (SportStoreDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Categories.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
+        .Select(x => new { x.Id, x.Name, x.NameAr, x.Slug, x.IsActive }).ToListAsync(ct)));
+
+admin.MapGet("/products", async (SportStoreDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Products.AsNoTracking().OrderByDescending(x => x.CreatedAt)
+        .Select(x => new {
+            x.Id, x.Name, x.NameAr, x.Slug, x.Sku, x.Description, x.DescriptionAr,
+            x.ImageUrl, x.BasePrice, x.Currency, x.StockQuantity, x.IsFeatured, x.IsPublished,
+            x.CategoryId, CategoryName = x.Category == null ? null : x.Category.Name
+        }).ToListAsync(ct)));
+
+admin.MapPost("/products", async (ProductWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var validation = ValidateProduct(request);
+    if (validation is not null) return Results.ValidationProblem(validation);
+    if (await db.Products.AnyAsync(x => x.Slug == request.Slug || x.Sku == request.Sku, ct))
+        return Results.Conflict(new { message = "A product with this slug or SKU already exists." });
+    if (request.CategoryId.HasValue && !await db.Categories.AnyAsync(x => x.Id == request.CategoryId && x.IsActive, ct))
+        return Results.BadRequest(new { message = "Selected category is not active." });
+    var product = new SportStore.Domain.Catalog.Product(request.Name, request.Slug, request.Sku,
+        request.Description, request.BasePrice, request.Currency, request.StockQuantity, request.CategoryId);
+    product.Update(request.Name, request.NameAr, request.Slug, request.Sku, request.Description,
+        request.DescriptionAr, request.ImageUrl, request.BasePrice, request.Currency,
+        request.StockQuantity, request.IsFeatured, request.IsPublished, request.CategoryId);
+    db.Products.Add(product);
+    await db.SaveChangesAsync(ct);
+    return Results.Created($"/api/v1/products/{product.Slug}", new { product.Id, product.Slug });
+});
+
+admin.MapPut("/products/{id:guid}", async (Guid id, ProductWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var validation = ValidateProduct(request);
+    if (validation is not null) return Results.ValidationProblem(validation);
+    var product = await db.Products.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (product is null) return Results.NotFound();
+    if (await db.Products.AnyAsync(x => x.Id != id && (x.Slug == request.Slug || x.Sku == request.Sku), ct))
+        return Results.Conflict(new { message = "A product with this slug or SKU already exists." });
+    if (request.CategoryId.HasValue && !await db.Categories.AnyAsync(x => x.Id == request.CategoryId && x.IsActive, ct))
+        return Results.BadRequest(new { message = "Selected category is not active." });
+    product.Update(request.Name, request.NameAr, request.Slug, request.Sku, request.Description,
+        request.DescriptionAr, request.ImageUrl, request.BasePrice, request.Currency,
+        request.StockQuantity, request.IsFeatured, request.IsPublished, request.CategoryId);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+admin.MapDelete("/products/{id:guid}", async (Guid id, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var product = await db.Products.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (product is null) return Results.NotFound();
+    db.Products.Remove(product);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
 app.Run();
+
+static Dictionary<string, string[]>? ValidateProduct(ProductWriteRequest request)
+{
+    var errors = new Dictionary<string, string[]>();
+    if (string.IsNullOrWhiteSpace(request.Name)) errors["name"] = new[] { "English product name is required." };
+    if (string.IsNullOrWhiteSpace(request.Slug) || request.Slug.Length > 240) errors["slug"] = new[] { "A valid slug (up to 240 characters) is required." };
+    if (string.IsNullOrWhiteSpace(request.Sku) || request.Sku.Length > 80) errors["sku"] = new[] { "A valid SKU (up to 80 characters) is required." };
+    if (string.IsNullOrWhiteSpace(request.Description)) errors["description"] = new[] { "English description is required." };
+    if (request.BasePrice < 0) errors["basePrice"] = new[] { "Price cannot be negative." };
+    if (request.StockQuantity < 0) errors["stockQuantity"] = new[] { "Stock cannot be negative." };
+    if (string.IsNullOrWhiteSpace(request.Currency) || request.Currency.Length != 3) errors["currency"] = new[] { "Currency must be a 3-letter ISO code." };
+    return errors.Count == 0 ? null : errors;
+}
+
+public sealed record ProductWriteRequest(
+    string Name, string? NameAr, string Slug, string Sku, string Description, string? DescriptionAr,
+    string? ImageUrl, decimal BasePrice, string Currency, int StockQuantity,
+    bool IsFeatured, bool IsPublished, Guid? CategoryId);
