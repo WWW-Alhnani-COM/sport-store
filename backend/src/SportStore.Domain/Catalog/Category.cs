@@ -15,6 +15,20 @@ public sealed class Category
 
     private Category() { }
 
+    public void Update(string name, string? nameAr, string slug, string? description, string? descriptionAr, string? imageUrl, int sortOrder, bool isActive)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120) throw new ArgumentException("A valid category name is required.", nameof(name));
+        if (string.IsNullOrWhiteSpace(slug) || slug.Trim().Length > 140) throw new ArgumentException("A valid category slug is required.", nameof(slug));
+        Name = name.Trim();
+        NameAr = string.IsNullOrWhiteSpace(nameAr) ? null : nameAr.Trim();
+        Slug = slug.Trim().ToLowerInvariant();
+        Description = description;
+        DescriptionAr = descriptionAr;
+        ImageUrl = imageUrl;
+        SortOrder = sortOrder;
+        IsActive = isActive;
+    }
+
     public Category(string name, string slug, string? description = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Category name is required.", nameof(name));
