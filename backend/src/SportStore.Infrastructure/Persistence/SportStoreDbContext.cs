@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SportStore.Domain.Catalog;
+using SportStore.Domain.Operations;
 
 namespace SportStore.Infrastructure.Persistence;
 
@@ -7,6 +8,9 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
 {
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -19,6 +23,45 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.Property(x => x.Slug).HasMaxLength(140).IsRequired();
             entity.HasIndex(x => x.Slug).IsUnique();
             entity.HasIndex(x => new { x.IsActive, x.SortOrder });
+        });
+        modelBuilder.Entity<InventoryMovement>(entity =>
+        {
+            entity.ToTable("inventory_movements");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ProductName).HasMaxLength(220).IsRequired();
+            entity.Property(x => x.Sku).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Note).HasMaxLength(1000);
+            entity.HasIndex(x => new { x.ProductId, x.CreatedAt });
+            entity.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.ToTable("orders");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.OrderNumber).HasMaxLength(40).IsRequired();
+            entity.HasIndex(x => x.OrderNumber).IsUnique();
+            entity.Property(x => x.CustomerName).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.CustomerEmail).HasMaxLength(254);
+            entity.Property(x => x.CustomerPhone).HasMaxLength(40);
+            entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.PaymentStatus).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            entity.Property(x => x.Subtotal).HasPrecision(18, 2);
+            entity.Property(x => x.ShippingAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Total).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.Status, x.CreatedAt });
+            entity.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<OrderItem>(entity =>
+        {
+            entity.ToTable("order_items");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ProductName).HasMaxLength(220).IsRequired();
+            entity.Property(x => x.Sku).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
+            entity.Property(x => x.LineTotal).HasPrecision(18, 2);
+            entity.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.SetNull);
         });
         modelBuilder.Entity<Product>(entity =>
         {

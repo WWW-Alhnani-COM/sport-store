@@ -8,18 +8,30 @@ Base path: `/api/v1`. JSON bodies, Problem Details errors, UUID identifiers, UTC
 - `GET /products` with optional `category`, `search`, `minPrice`, `maxPrice`, `sort`, `page`, and `pageSize`.
 - `GET /products/{slug}`
 
-## Admin catalog
-Admin endpoints are under `/api/v1/admin` and require the `X-Admin-Key` header.
-- `GET /categories`
-- `GET /products` (includes unpublished products)
-- `POST /products`
-- `PUT /products/{id}`
-- `DELETE /products/{id}`
+## Admin authentication
+Admin endpoints are under `/api/v1/admin` and require `X-Admin-Key`. Configure `Admin__ApiKey` on the API host with a random value of at least 32 characters. Until configured, endpoints return HTTP 503; missing or invalid keys return HTTP 401. Never commit the key or expose it through a `NEXT_PUBLIC_*` variable.
 
-Configure `Admin__ApiKey` on the API host with a randomly generated value of at least 32 characters. Until configured, admin endpoints return HTTP 503; invalid or missing keys return HTTP 401. The frontend admin route is `/admin` and stores the entered key in tab-scoped session storage only. Rotate the key by updating the Render environment variable and redeploying the API. Do not commit the key to source control or expose it in a public build variable.
+## Product management
+- `GET /admin/categories`, `GET /admin/products`
+- `POST /admin/products`, `PUT /admin/products/{id}`, `DELETE /admin/products/{id}`
 
-Product management includes bilingual names/descriptions, slug, SKU, image URL, price/currency, stock quantity, category, featured flag, and publish state. Deletion is permanent; use the publish toggle to hide a product without deleting it.
+Manage bilingual names/descriptions, slug, SKU, image URL, price/currency, stock quantity, category, featured and publish state. Products with inventory history cannot be hard-deleted; unpublish them instead.
+
+## Inventory operations
+- `GET /admin/inventory/movements?take=100`
+- `POST /admin/inventory/adjustments`
+
+Adjustment body: `{ "productId": "uuid", "quantityChange": 5, "reason": "Restock", "note": "Optional note" }`. Positive values add stock; negative values remove stock. Zero adjustments and negative resulting stock are rejected. Each accepted adjustment writes an immutable movement record with the resulting stock balance.
+
+## Orders
+- `GET /admin/orders?status=Pending`
+- `PUT /admin/orders/{id}/status` with `{ "status": "Processing" }`
+
+Supported order states: Pending, Processing, Shipped, Delivered, Cancelled. Order and order-item tables are now prepared for checkout integration. No public order-creation or checkout endpoint is exposed yet; orders will remain empty until customer identity and secure checkout are implemented. Payment is still disabled and the payment status default is `PendingPayment`.
 
 ## Database and frontend
-The API applies EF Core migrations at startup when `ConnectionStrings:DefaultConnection` is configured. The initial migration seeds categories only, not sample products.
-Set `NEXT_PUBLIC_API_BASE_URL` on the frontend service to the API origin. Configure `Cors:AllowedOrigins` if the storefront origin differs from the default Render origin.
+The API applies EF Core migrations at startup when `ConnectionStrings:DefaultConnection` is configured. The initial migration seeds categories only, not sample products. Set `NEXT_PUBLIC_API_BASE_URL` on the frontend service to the API origin and configure `Cors:AllowedOrigins` if needed.
+
+## Frontend routes
+- `/admin`: product management.
+- `/admin/operations`: inventory adjustments, movement history, and order status operations.

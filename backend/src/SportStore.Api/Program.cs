@@ -157,6 +157,8 @@ admin.MapPost("/products", async (ProductWriteRequest request, SportStoreDbConte
         request.DescriptionAr, request.ImageUrl, request.BasePrice, request.Currency,
         request.StockQuantity, request.IsFeatured, request.IsPublished, request.CategoryId);
     db.Products.Add(product);
+    if (request.StockQuantity > 0)
+        db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(product.Id, product.Name, product.Sku, request.StockQuantity, request.StockQuantity, "InitialStock", "Opening stock entered during product creation."));
     await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/products/{product.Slug}", new { product.Id, product.Slug });
 });
@@ -171,9 +173,12 @@ admin.MapPut("/products/{id:guid}", async (Guid id, ProductWriteRequest request,
         return Results.Conflict(new { message = "A product with this slug or SKU already exists." });
     if (request.CategoryId.HasValue && !await db.Categories.AnyAsync(x => x.Id == request.CategoryId && x.IsActive, ct))
         return Results.BadRequest(new { message = "Selected category is not active." });
+    var stockDelta = request.StockQuantity - product.StockQuantity;
     product.Update(request.Name, request.NameAr, request.Slug, request.Sku, request.Description,
         request.DescriptionAr, request.ImageUrl, request.BasePrice, request.Currency,
         request.StockQuantity, request.IsFeatured, request.IsPublished, request.CategoryId);
+    if (stockDelta != 0)
+        db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(product.Id, product.Name, product.Sku, stockDelta, request.StockQuantity, "AdminEdit", "Stock changed from product editor."));
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 });
@@ -182,7 +187,61 @@ admin.MapDelete("/products/{id:guid}", async (Guid id, SportStoreDbContext db, C
 {
     var product = await db.Products.SingleOrDefaultAsync(x => x.Id == id, ct);
     if (product is null) return Results.NotFound();
+    if (await db.InventoryMovements.AnyAsync(x => x.ProductId == id, ct))
+        return Results.Conflict(new { message = "This product has inventory history. Unpublish it instead of deleting it." });
     db.Products.Remove(product);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+
+admin.MapGet("/inventory/movements", async (int? take, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var limit = Math.Clamp(take ?? 100, 1, 500);
+    return Results.Ok(await db.InventoryMovements.AsNoTracking()
+        .OrderByDescending(x => x.CreatedAt).Take(limit)
+        .Select(x => new { x.Id, x.ProductId, ProductName = x.ProductName, x.Sku,
+            x.QuantityChange, x.StockAfter, x.Reason, x.Note, x.CreatedAt })
+        .ToListAsync(ct));
+});
+
+admin.MapPost("/inventory/adjustments", async (InventoryAdjustmentRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (request.QuantityChange == 0)
+        return Results.BadRequest(new { message = "Quantity change cannot be zero." });
+    if (string.IsNullOrWhiteSpace(request.Reason))
+        return Results.BadRequest(new { message = "A reason is required." });
+    var product = await db.Products.SingleOrDefaultAsync(x => x.Id == request.ProductId, ct);
+    if (product is null) return Results.NotFound();
+    var nextStock = product.StockQuantity + request.QuantityChange;
+    if (nextStock < 0) return Results.BadRequest(new { message = "Adjustment would make stock negative." });
+    product.AdjustStock(request.QuantityChange);
+    db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(
+        product.Id, product.Name, product.Sku, request.QuantityChange, nextStock,
+        request.Reason.Trim(), request.Note));
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { product.Id, product.StockQuantity });
+});
+
+admin.MapGet("/orders", async (string? status, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var query = db.Orders.AsNoTracking().AsQueryable();
+    if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
+    return Results.Ok(await query.OrderByDescending(x => x.CreatedAt)
+        .Select(x => new { x.Id, x.OrderNumber, x.CustomerName, x.CustomerEmail, x.CustomerPhone,
+            x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.Total, x.CreatedAt,
+            Items = x.Items.Select(i => new { i.ProductName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) })
+        .ToListAsync(ct));
+});
+
+admin.MapPut("/orders/{id:guid}/status", async (Guid id, OrderStatusRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var allowed = new[] { "Pending", "Processing", "Shipped", "Delivered", "Cancelled" };
+    if (!allowed.Contains(request.Status, StringComparer.OrdinalIgnoreCase))
+        return Results.BadRequest(new { message = "Unsupported order status." });
+    var order = await db.Orders.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (order is null) return Results.NotFound();
+    order.UpdateStatus(request.Status);
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 });
@@ -206,3 +265,6 @@ public sealed record ProductWriteRequest(
     string Name, string? NameAr, string Slug, string Sku, string Description, string? DescriptionAr,
     string? ImageUrl, decimal BasePrice, string Currency, int StockQuantity,
     bool IsFeatured, bool IsPublished, Guid? CategoryId);
+
+public sealed record InventoryAdjustmentRequest(Guid ProductId, int QuantityChange, string Reason, string? Note);
+public sealed record OrderStatusRequest(string Status);
