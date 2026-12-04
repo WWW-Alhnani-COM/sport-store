@@ -518,7 +518,7 @@ admin.MapGet("/orders", async (string? status, SportStoreDbContext db, Cancellat
     if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
     return Results.Ok(await query.OrderByDescending(x => x.CreatedAt)
         .Select(x => new { x.Id, x.OrderNumber, x.CustomerName, x.CustomerEmail, x.CustomerPhone,
-            x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.Total, x.CreatedAt,
+            x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.DiscountAmount, x.CouponCode, x.Total, x.CreatedAt,
             x.ShippingRecipientName, x.ShippingPhone, x.ShippingAddressLine1, x.ShippingAddressLine2,
             x.ShippingCity, x.ShippingRegion, x.ShippingPostalCode, x.ShippingCountry,
             Items = x.Items.Select(i => new { i.ProductName, i.VariantName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) })
