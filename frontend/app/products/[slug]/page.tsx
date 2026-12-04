@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ShoppingBag } from "lucide-react";
+import { addToCart } from "../../../lib/cart";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
 
@@ -31,6 +32,7 @@ export default function ProductDetailsPage() {
   const [product, setProduct] = useState<ProductDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [added, setAdded] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,7 +75,7 @@ export default function ProductDetailsPage() {
           <p className="mt-5 text-2xl font-black">{new Intl.NumberFormat(ar ? "ar" : "en", { style: "currency", currency: product.currency }).format(product.basePrice)}</p>
           <p className="mt-8 max-w-xl whitespace-pre-line text-sm leading-8 text-black/60">{description}</p>
           <div className="mt-8 flex flex-wrap items-center gap-4 border-y border-black/10 py-5 text-xs"><span className="text-black/45">{ar ? "رمز المنتج" : "SKU"}: {product.sku}</span><span className={product.stockQuantity > 0 ? "font-bold text-[#537d27]" : "font-bold text-red-600"}>{product.stockQuantity > 0 ? (ar ? "متوفر" : "In stock") : (ar ? "غير متوفر" : "Out of stock")}</span></div>
-          <p className="mt-6 text-xs leading-6 text-black/45">{ar ? "إتمام الطلب والدفع سيُتاحان بعد استكمال سلة الشراء وخيارات الشحن." : "Checkout and payment will be enabled after cart and shipping are completed."}</p>
+          <div className="mt-7 flex flex-wrap gap-3"><button disabled={product.stockQuantity < 1} onClick={() => { addToCart({productId:product.id,slug:product.slug,name:product.name,nameAr:product.nameAr,imageUrl:product.imageUrl,sku:product.sku,price:product.basePrice,currency:product.currency}); setAdded(true); }} className="inline-flex h-12 items-center gap-2 rounded-full bg-[#101010] px-7 text-xs font-bold text-white disabled:opacity-40"><ShoppingBag size={16}/>{ar ? "أضف إلى السلة" : "Add to cart"}</button><Link href="/cart" className="inline-flex h-12 items-center rounded-full border border-black/15 px-7 text-xs font-bold">{ar ? "عرض السلة" : "View cart"}</Link></div>{added&&<p role="status" className="mt-3 text-xs font-bold text-[#537d27]">{ar?"تمت إضافة المنتج إلى السلة.":"Product added to cart."}</p>}
         </section>
       </div>}
     </div>
