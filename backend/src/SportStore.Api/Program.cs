@@ -43,6 +43,25 @@ v1.MapGet("/storefront/config", () => Results.Ok(new {
     paymentsEnabled = false
 })).WithName("GetStorefrontConfig");
 
+v1.MapGet("/storefront/banners", async (SportStoreDbContext db, CancellationToken ct) =>
+{
+    var now = DateTimeOffset.UtcNow;
+    return Results.Ok(await db.StoreBanners.AsNoTracking()
+        .Where(x => x.IsActive && (x.StartsAt == null || x.StartsAt <= now) && (x.EndsAt == null || x.EndsAt > now))
+        .OrderBy(x => x.SortOrder).ThenByDescending(x => x.UpdatedAt)
+        .Select(x => new { x.Id, x.Title, x.TitleAr, x.Subtitle, x.SubtitleAr, x.ImageUrl, x.MobileImageUrl, x.LinkUrl, x.SortOrder })
+        .ToListAsync(ct));
+}).WithName("GetStorefrontBanners");
+
+v1.MapGet("/content/{slug}", async (string slug, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var page = await db.StoreContentPages.AsNoTracking()
+        .Where(x => x.IsPublished && x.Slug == slug)
+        .Select(x => new { x.Slug, x.Title, x.TitleAr, x.Body, x.BodyAr, x.UpdatedAt })
+        .SingleOrDefaultAsync(ct);
+    return page is null ? Results.NotFound() : Results.Ok(page);
+}).WithName("GetStoreContentPage");
+
 v1.MapGet("/categories", async (SportStoreDbContext db, CancellationToken cancellationToken) =>
 {
     var categories = await db.Categories.AsNoTracking()
@@ -130,6 +149,92 @@ admin.AddEndpointFilter(async (context, next) =>
     if (expected.Length != actual.Length || !CryptographicOperations.FixedTimeEquals(expected, actual))
         return Results.Unauthorized();
     return await next(context);
+});
+
+admin.MapGet("/content", async (SportStoreDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.StoreContentPages.AsNoTracking().OrderBy(x => x.Slug)
+        .Select(x => new { x.Id, x.Slug, x.Title, x.TitleAr, x.Body, x.BodyAr, x.IsPublished, x.UpdatedAt }).ToListAsync(ct)));
+
+admin.MapPost("/content", async (ContentPageWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Slug) || request.Slug.Length > 100 ||
+        string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 200 ||
+        string.IsNullOrWhiteSpace(request.Body) || request.Body.Length > 20000 ||
+        request.BodyAr?.Length > 20000)
+        return Results.BadRequest(new { message = "Enter a valid slug, title and page body." });
+    var slug = request.Slug.Trim().ToLowerInvariant();
+    if (await db.StoreContentPages.AnyAsync(x => x.Slug == slug, ct))
+        return Results.Conflict(new { message = "A page with this slug already exists." });
+    var page = new SportStore.Domain.Storefront.StoreContentPage(slug, request.Title, request.TitleAr, request.Body, request.BodyAr, request.IsPublished);
+    db.StoreContentPages.Add(page);
+    await db.SaveChangesAsync(ct);
+    return Results.Created("/api/v1/content/" + page.Slug, new { page.Id, page.Slug });
+});
+
+admin.MapPut("/content/{id:guid}", async (Guid id, ContentPageWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Slug) || request.Slug.Length > 100 ||
+        string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 200 ||
+        string.IsNullOrWhiteSpace(request.Body) || request.Body.Length > 20000 ||
+        request.BodyAr?.Length > 20000)
+        return Results.BadRequest(new { message = "Enter a valid slug, title and page body." });
+    var page = await db.StoreContentPages.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (page is null) return Results.NotFound();
+    var slug = request.Slug.Trim().ToLowerInvariant();
+    if (await db.StoreContentPages.AnyAsync(x => x.Id != id && x.Slug == slug, ct))
+        return Results.Conflict(new { message = "A page with this slug already exists." });
+    page.Update(slug, request.Title, request.TitleAr, request.Body, request.BodyAr, request.IsPublished);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+admin.MapDelete("/content/{id:guid}", async (Guid id, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var page = await db.StoreContentPages.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (page is null) return Results.NotFound();
+    db.StoreContentPages.Remove(page);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+admin.MapGet("/banners", async (SportStoreDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.StoreBanners.AsNoTracking().OrderBy(x => x.SortOrder)
+        .Select(x => new { x.Id, x.Title, x.TitleAr, x.Subtitle, x.SubtitleAr, x.ImageUrl, x.MobileImageUrl, x.LinkUrl, x.SortOrder, x.IsActive, x.StartsAt, x.EndsAt }).ToListAsync(ct)));
+
+admin.MapPost("/banners", async (BannerWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 200 ||
+        request.ImageUrl?.Length > 2048 || request.MobileImageUrl?.Length > 2048 || request.LinkUrl?.Length > 2048 ||
+        (request.StartsAt.HasValue && request.EndsAt.HasValue && request.EndsAt <= request.StartsAt))
+        return Results.BadRequest(new { message = "Enter a valid banner title, URLs and schedule." });
+    var banner = new SportStore.Domain.Storefront.StoreBanner(request.Title, request.TitleAr, request.Subtitle, request.SubtitleAr,
+        request.ImageUrl, request.MobileImageUrl, request.LinkUrl, request.SortOrder, request.IsActive, request.StartsAt, request.EndsAt);
+    db.StoreBanners.Add(banner);
+    await db.SaveChangesAsync(ct);
+    return Results.Created("/api/v1/admin/banners/" + banner.Id, new { banner.Id });
+});
+
+admin.MapPut("/banners/{id:guid}", async (Guid id, BannerWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 200 ||
+        request.ImageUrl?.Length > 2048 || request.MobileImageUrl?.Length > 2048 || request.LinkUrl?.Length > 2048 ||
+        (request.StartsAt.HasValue && request.EndsAt.HasValue && request.EndsAt <= request.StartsAt))
+        return Results.BadRequest(new { message = "Enter a valid banner title, URLs and schedule." });
+    var banner = await db.StoreBanners.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (banner is null) return Results.NotFound();
+    banner.Update(request.Title, request.TitleAr, request.Subtitle, request.SubtitleAr, request.ImageUrl,
+        request.MobileImageUrl, request.LinkUrl, request.SortOrder, request.IsActive, request.StartsAt, request.EndsAt);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+admin.MapDelete("/banners/{id:guid}", async (Guid id, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var banner = await db.StoreBanners.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (banner is null) return Results.NotFound();
+    db.StoreBanners.Remove(banner);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
 });
 
 admin.MapGet("/categories", async (SportStoreDbContext db, CancellationToken ct) =>
@@ -348,3 +453,5 @@ public sealed record ProductWriteRequest(
 public sealed record InventoryAdjustmentRequest(Guid ProductId, int QuantityChange, string Reason, string? Note);
 public sealed record OrderStatusRequest(string Status);
 public sealed record CategoryWriteRequest(string Name, string Slug, string? Description, string? NameAr = null, string? DescriptionAr = null, string? ImageUrl = null, int SortOrder = 0, bool IsActive = true);
+public sealed record ContentPageWriteRequest(string Slug, string Title, string? TitleAr, string Body, string? BodyAr, bool IsPublished);
+public sealed record BannerWriteRequest(string Title, string? TitleAr, string? Subtitle, string? SubtitleAr, string? ImageUrl, string? MobileImageUrl, string? LinkUrl, int SortOrder, bool IsActive, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt);
