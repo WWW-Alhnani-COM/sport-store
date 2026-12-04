@@ -365,6 +365,9 @@ admin.MapPost("/products", async (ProductWriteRequest request, SportStoreDbConte
     if (validation is not null) return Results.ValidationProblem(validation);
     if (await db.Products.AnyAsync(x => x.Slug == request.Slug || x.Sku == request.Sku, ct))
         return Results.Conflict(new { message = "A product with this slug or SKU already exists." });
+    var variantSkus = (request.Variants ?? new List<ProductVariantWriteRequest>()).Select(x => x.Sku.Trim().ToUpperInvariant()).ToList();
+    if (variantSkus.Count > 0 && await db.ProductVariants.AnyAsync(x => variantSkus.Contains(x.Sku), ct))
+        return Results.Conflict(new { message = "One or more variant SKUs already exist." });
     if (request.CategoryId.HasValue && !await db.Categories.AnyAsync(x => x.Id == request.CategoryId && x.IsActive, ct))
         return Results.BadRequest(new { message = "Selected category is not active." });
     var initialStock = request.Variants is { Count: > 0 } ? request.Variants.Sum(x => x.StockQuantity) : request.StockQuantity;
@@ -390,6 +393,9 @@ admin.MapPut("/products/{id:guid}", async (Guid id, ProductWriteRequest request,
     if (product is null) return Results.NotFound();
     if (await db.Products.AnyAsync(x => x.Id != id && (x.Slug == request.Slug || x.Sku == request.Sku), ct))
         return Results.Conflict(new { message = "A product with this slug or SKU already exists." });
+    var variantSkus = (request.Variants ?? new List<ProductVariantWriteRequest>()).Select(x => x.Sku.Trim().ToUpperInvariant()).ToList();
+    if (variantSkus.Count > 0 && await db.ProductVariants.AnyAsync(x => x.ProductId != id && variantSkus.Contains(x.Sku), ct))
+        return Results.Conflict(new { message = "One or more variant SKUs already exist." });
     if (request.CategoryId.HasValue && !await db.Categories.AnyAsync(x => x.Id == request.CategoryId && x.IsActive, ct))
         return Results.BadRequest(new { message = "Selected category is not active." });
     var effectiveStock = request.Variants is { Count: > 0 } ? request.Variants.Sum(x => x.StockQuantity) : request.StockQuantity;
