@@ -30,10 +30,20 @@ public sealed class StoreSettingsMigration : Migration
             },
             constraints: table => table.PrimaryKey("PK_store_settings", x => x.Id));
 
-        migrationBuilder.InsertData(
-            table: "store_settings",
-            columns: new[] { "Id", "StoreName", "StoreNameAr", "LogoUrl", "SupportEmail", "SupportPhone", "WhatsAppNumber", "DefaultCurrency", "DefaultShippingFee", "FreeShippingThreshold", "ShippingNotice", "ShippingNoticeAr", "UpdatedAt" },
-            values: new object[] { 1, "SPORT STORE", "سبورت ستور", null, null, null, null, "USD", 0m, null, "Shipping fee will be confirmed by the store.", "سيتم تأكيد تكلفة الشحن من المتجر.", new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero) });
+        // Use SQL for the seed row: this repository uses explicit migrations without a generated model snapshot.
+        // InsertData requires EF to resolve the table's entity metadata from the snapshot model.
+        migrationBuilder.Sql("""
+            INSERT INTO "store_settings"
+                ("Id", "StoreName", "StoreNameAr", "LogoUrl", "SupportEmail", "SupportPhone",
+                 "WhatsAppNumber", "DefaultCurrency", "DefaultShippingFee", "FreeShippingThreshold",
+                 "ShippingNotice", "ShippingNoticeAr", "UpdatedAt")
+            VALUES
+                (1, 'SPORT STORE', 'سبورت ستور', NULL, NULL, NULL, NULL, 'USD', 0,
+                 NULL, 'Shipping fee will be confirmed by the store.',
+                 'سيتم تأكيد تكلفة الشحن من المتجر.',
+                 TIMESTAMPTZ '2026-12-05 00:00:00+00')
+            ON CONFLICT ("Id") DO NOTHING;
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.DropTable("store_settings");
