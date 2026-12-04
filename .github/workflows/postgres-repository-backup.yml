@@ -1,0 +1,108 @@
+name: PostgreSQL repository backup
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sport-store-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEON_DATABASE_URL: \${{ secrets.NEON_DATABASE_URL }}
+      BACKUP_ENCRYPTION_KEY: \${{ secrets.BACKUP_ENCRYPTION_KEY }}
+      GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+      GITHUB_REPOSITORY: \${{ github.repository }}
+      RUNNER_TEMP: \${{ runner.temp }}
+    steps:
+      - name: Validate required secrets
+        shell: bash
+        run: |
+          test -n "$NEON_DATABASE_URL" || { echo "::error::Missing NEON_DATABASE_URL secret"; exit 1; }
+          test -n "$BACKUP_ENCRYPTION_KEY" || { echo "::error::Missing BACKUP_ENCRYPTION_KEY secret"; exit 1; }
+
+      - name: Dump PostgreSQL 17 database
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e DATABASE_URL="$NEON_DATABASE_URL" \
+            -v "$RUNNER_TEMP:/backup" \
+            postgres:17-alpine \
+            sh -lc 'pg_dump "$DATABASE_URL" --format=custom --compress=9 --no-owner --no-acl --file=/backup/sport-store.dump'
+          test -s "$RUNNER_TEMP/sport-store.dump"
+
+      - name: Encrypt and verify backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          encrypted="$RUNNER_TEMP/sport-store-$stamp.dump.enc"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+            -in "$RUNNER_TEMP/sport-store.dump" \
+            -out "$encrypted" \
+            -pass env:BACKUP_ENCRYPTION_KEY
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -in "$encrypted" \
+            -out "$RUNNER_TEMP/verify.dump" \
+            -pass env:BACKUP_ENCRYPTION_KEY
+          docker run --rm -v "$RUNNER_TEMP:/backup" postgres:17-alpine \
+            pg_restore --list /backup/verify.dump >/dev/null
+          (
+            cd "$RUNNER_TEMP"
+            sha256sum "$(basename "$encrypted")" > "$(basename "$encrypted").sha256"
+          )
+          size="$(stat -c%s "$encrypted")"
+          if [ "$size" -gt 95000000 ]; then
+            echo "::error::Encrypted backup exceeds the 95 MB GitHub file safety limit."
+            exit 1
+          fi
+          echo "BACKUP_FILE=$(basename "$encrypted")" >> "$GITHUB_ENV"
+
+      - name: Publish rolling encrypted backups to database-backups branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          publish="$RUNNER_TEMP/publish-backups"
+          previous="$RUNNER_TEMP/previous-backups"
+          mkdir -p "$previous"
+
+          remote="https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code "$remote" refs/heads/database-backups >/dev/null 2>&1; then
+            git clone --quiet --depth 1 --branch database-backups "$remote" "$publish"
+            if [ -d "$publish/backups" ]; then
+              cp -a "$publish/backups/." "$previous/"
+            fi
+          else
+            mkdir -p "$publish"
+          fi
+
+          rm -rf "$publish"
+          mkdir -p "$publish/backups"
+          cp -a "$previous/." "$publish/backups/"
+          cp "$RUNNER_TEMP/$BACKUP_FILE" "$publish/backups/"
+          cp "$RUNNER_TEMP/$BACKUP_FILE.sha256" "$publish/backups/"
+
+          cd "$publish"
+          git init --quiet -b database-backups
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Keep the latest seven snapshots and publish a fresh root commit each run.
+          while [ "$(find backups -maxdepth 1 -type f -name '*.dump.enc' | wc -l)" -gt 7 ]; do
+            oldest="$(find backups -maxdepth 1 -type f -name '*.dump.enc' -printf '%f\n' | sort | head -n 1)"
+            rm -f "backups/$oldest" "backups/$oldest.sha256"
+          done
+
+          git add backups
+          git commit --quiet -m "backup: PostgreSQL snapshot $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git remote add origin "$remote"
+          git push --quiet --force origin HEAD:database-backups
