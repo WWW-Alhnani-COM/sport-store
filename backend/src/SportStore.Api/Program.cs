@@ -478,6 +478,11 @@ admin.MapPut("/orders/{id:guid}/status", async (Guid id, OrderStatusRequest requ
             var product = await db.Products.SingleOrDefaultAsync(x => x.Id == item.ProductId!.Value, ct);
             if (product is null) continue;
             product.AdjustStock(item.Quantity);
+            if (item.VariantId is Guid variantId)
+            {
+                var variant = await db.ProductVariants.SingleOrDefaultAsync(x => x.Id == variantId && x.ProductId == product.Id, ct);
+                variant?.AdjustStock(item.Quantity);
+            }
             db.InventoryMovements.Add(new SportStore.Domain.Operations.InventoryMovement(
                 product.Id, product.Name, product.Sku, item.Quantity, product.StockQuantity,
                 "OrderCancelled", order.OrderNumber));
