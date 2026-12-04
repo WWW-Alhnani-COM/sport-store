@@ -4,8 +4,10 @@ public sealed class Category
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
     public string Name { get; private set; } = string.Empty;
+    public string? NameAr { get; private set; }
     public string Slug { get; private set; } = string.Empty;
     public string? Description { get; private set; }
+    public string? DescriptionAr { get; private set; }
     public string? ImageUrl { get; private set; }
     public Guid? ParentCategoryId { get; private set; }
     public bool IsActive { get; private set; } = true;

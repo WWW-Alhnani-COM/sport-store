@@ -16,7 +16,8 @@ const categories: Record<string, { en: string; ar: string; descriptionEn: string
 
 export default function CategoryProductsPage() {
   const params = useParams<{ slug: string }>();
-  const category = categories[params.slug];
+  const paramsSlug = params.slug;
+  const category = categories[paramsSlug];
   const { language } = useLanguage();
   const ar = language === "ar";
   const [search, setSearch] = useState("");
