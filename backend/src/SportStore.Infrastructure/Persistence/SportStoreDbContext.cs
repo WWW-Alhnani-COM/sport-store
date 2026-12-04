@@ -13,6 +13,7 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
     public DbSet<CustomerFavorite> CustomerFavorites => Set<CustomerFavorite>();
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<Order> Orders => Set<Order>();
@@ -151,9 +152,23 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.HasKey(x => x.Id);
             entity.Property(x => x.ProductName).HasMaxLength(220).IsRequired();
             entity.Property(x => x.Sku).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.VariantName).HasMaxLength(180);
             entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
             entity.Property(x => x.LineTotal).HasPrecision(18, 2);
             entity.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => x.VariantId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<ProductVariant>(entity =>
+        {
+            entity.ToTable("product_variants");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.NameAr).HasMaxLength(180);
+            entity.Property(x => x.Sku).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Price).HasPrecision(18, 2);
+            entity.HasIndex(x => x.Sku).IsUnique();
+            entity.HasIndex(x => new { x.ProductId, x.IsActive });
+            entity.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<ProductImage>(entity =>
         {

@@ -70,7 +70,7 @@ public static class CustomerCommerceEndpoints
             var orders = await db.Orders.AsNoTracking().Where(x => x.CustomerEmail == customer.Email)
                 .OrderByDescending(x => x.CreatedAt)
                 .Select(x => new { x.Id, x.OrderNumber, x.Status, x.PaymentStatus, x.Currency, x.Subtotal, x.ShippingAmount, x.Total, x.CreatedAt,
-                    ShippingRecipientName = x.ShippingRecipientName, ShippingPhone = x.ShippingPhone, ShippingAddressLine1 = x.ShippingAddressLine1, ShippingAddressLine2 = x.ShippingAddressLine2, ShippingCity = x.ShippingCity, ShippingRegion = x.ShippingRegion, ShippingPostalCode = x.ShippingPostalCode, ShippingCountry = x.ShippingCountry, Items = x.Items.Select(i => new { i.ProductName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) }).ToListAsync(ct);
+                    ShippingRecipientName = x.ShippingRecipientName, ShippingPhone = x.ShippingPhone, ShippingAddressLine1 = x.ShippingAddressLine1, ShippingAddressLine2 = x.ShippingAddressLine2, ShippingCity = x.ShippingCity, ShippingRegion = x.ShippingRegion, ShippingPostalCode = x.ShippingPostalCode, ShippingCountry = x.ShippingCountry, Items = x.Items.Select(i => new { i.ProductName, i.VariantName, i.Sku, i.Quantity, i.UnitPrice, i.LineTotal }) }).ToListAsync(ct);
             return Results.Ok(orders);
         });
 
@@ -189,23 +189,47 @@ public static class CustomerCommerceEndpoints
             if (request.AddressId is null) return Results.BadRequest(new { message = "Select a shipping address before placing the order." });
             var address = await db.CustomerAddresses.SingleOrDefaultAsync(x => x.Id == request.AddressId && x.CustomerId == id, ct);
             if (address is null) return Results.BadRequest(new { message = "The selected shipping address is not valid." });
-            var requested = request.Items.GroupBy(x => x.ProductId).Select(g => new { ProductId = g.Key, Quantity = g.Sum(x => x.Quantity) }).ToList();
+            var requested = request.Items.GroupBy(x => new { x.ProductId, x.VariantId })
+                .Select(g => new { g.Key.ProductId, g.Key.VariantId, Quantity = g.Sum(x => x.Quantity) }).ToList();
             if (requested.Any(x => x.Quantity is < 1 or > 99)) return Results.BadRequest(new { message = "Invalid product quantity." });
-            var ids = requested.Select(x => x.ProductId).ToList();
+            var ids = requested.Select(x => x.ProductId).Distinct().ToList();
             var products = await db.Products.Where(x => ids.Contains(x.Id) && x.IsPublished).ToListAsync(ct);
             if (products.Count != ids.Count) return Results.Conflict(new { message = "One or more products are unavailable." });
-            foreach (var item in requested)
+            var variants = await db.ProductVariants.Where(x => ids.Contains(x.ProductId)).ToListAsync(ct);
+            foreach (var product in products)
             {
-                var product = products.Single(x => x.Id == item.ProductId);
-                if (product.StockQuantity < item.Quantity) return Results.Conflict(new { message = $"Insufficient stock for {product.Name}." });
+                var productLines = requested.Where(x => x.ProductId == product.Id).ToList();
+                var productQuantity = productLines.Sum(x => x.Quantity);
+                if (product.StockQuantity < productQuantity) return Results.Conflict(new { message = $"Insufficient stock for {product.Name}." });
+                var productVariants = variants.Where(x => x.ProductId == product.Id).ToList();
+                if (productVariants.Count > 0 && productLines.Any(x => x.VariantId is null))
+                    return Results.BadRequest(new { message = $"Select a variant for {product.Name}." });
+                if (productVariants.Count == 0 && productLines.Any(x => x.VariantId is not null))
+                    return Results.BadRequest(new { message = $"The selected variant is not available for {product.Name}." });
+                foreach (var line in productLines.Where(x => x.VariantId.HasValue))
+                {
+                    var variant = productVariants.SingleOrDefault(x => x.Id == line.VariantId);
+                    if (variant is null || !variant.IsActive) return Results.Conflict(new { message = "One or more selected variants are unavailable." });
+                    if (variant.StockQuantity < line.Quantity) return Results.Conflict(new { message = $"Insufficient stock for {variant.Name}." });
+                }
             }
             var currencies = products.Select(x => x.Currency).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (currencies.Count != 1) return Results.BadRequest(new { message = "Products in one order must use the same currency." });
-            var lines = requested.Select(item =>
+            var lines = new List<OrderItem>();
+            foreach (var item in requested)
             {
                 var product = products.Single(x => x.Id == item.ProductId);
-                return new OrderItem(product.Id, product.Name, product.Sku, item.Quantity, product.BasePrice);
-            }).ToList();
+                if (item.VariantId is Guid variantId)
+                {
+                    var variant = variants.Single(x => x.Id == variantId && x.ProductId == product.Id);
+                    lines.Add(new OrderItem(product.Id, product.Name + " / " + variant.Name, variant.Sku,
+                        item.Quantity, variant.Price, variant.Id, variant.Name));
+                }
+                else
+                {
+                    lines.Add(new OrderItem(product.Id, product.Name, product.Sku, item.Quantity, product.BasePrice));
+                }
+            }
             var subtotal = lines.Sum(x => x.LineTotal);
             var settings = await db.StoreSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
             var shippingAmount = settings?.DefaultShippingFee ?? 0m;
@@ -214,12 +238,18 @@ public static class CustomerCommerceEndpoints
                 return Results.BadRequest(new { message = "The store shipping fee currency does not match the product currency. Contact the store administrator." });
             var order = new Order(customer.FullName, customer.Email, customer.Phone, currencies[0], subtotal, shippingAmount, lines,
                 address.RecipientName, address.Phone, address.AddressLine1, address.AddressLine2, address.City, address.Region, address.PostalCode, address.Country);
-            foreach (var item in requested)
+            foreach (var group in requested.GroupBy(x => x.ProductId))
             {
-                var product = products.Single(x => x.Id == item.ProductId);
-                product.AdjustStock(-item.Quantity);
-                db.InventoryMovements.Add(new InventoryMovement(product.Id, product.Name, product.Sku, -item.Quantity,
+                var product = products.Single(x => x.Id == group.Key);
+                var quantity = group.Sum(x => x.Quantity);
+                product.AdjustStock(-quantity);
+                db.InventoryMovements.Add(new InventoryMovement(product.Id, product.Name, product.Sku, -quantity,
                     product.StockQuantity, "OrderPlaced", order.OrderNumber));
+                foreach (var item in group.Where(x => x.VariantId.HasValue))
+                {
+                    var variant = variants.Single(x => x.Id == item.VariantId);
+                    variant.AdjustStock(-item.Quantity);
+                }
             }
             db.Orders.Add(order);
             await db.SaveChangesAsync(ct);
@@ -233,7 +263,7 @@ public static class CustomerCommerceEndpoints
     public sealed record RegisterRequest(string FullName, string Email, string Password, string? Phone);
     public sealed record LoginRequest(string Email, string Password);
     public sealed record ProfileRequest(string FullName, string? Phone);
-    public sealed record CheckoutLine(Guid ProductId, int Quantity);
+    public sealed record CheckoutLine(Guid ProductId, int Quantity, Guid? VariantId = null);
     public sealed record CheckoutRequest(List<CheckoutLine> Items, Guid? AddressId);
     public sealed record AddressRequest(string RecipientName, string Phone, string AddressLine1, string? AddressLine2,
         string City, string? Region, string? PostalCode, string Country, bool IsDefault);
