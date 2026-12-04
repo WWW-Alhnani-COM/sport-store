@@ -152,6 +152,7 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.HasKey(x => x.Id);
             entity.Property(x => x.ProductName).HasMaxLength(220).IsRequired();
             entity.Property(x => x.Sku).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.VariantName).HasMaxLength(180);
             entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
             entity.Property(x => x.LineTotal).HasPrecision(18, 2);
             entity.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.SetNull);
