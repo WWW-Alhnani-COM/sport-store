@@ -226,6 +226,39 @@ admin.MapDelete("/coupons/{id:guid}", async (Guid id, SportStoreDbContext db, Ca
     return Results.NoContent();
 });
 
+admin.MapGet("/reports", async (DateTimeOffset? from, DateTimeOffset? to, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var query = db.Orders.AsNoTracking().AsQueryable();
+    if (from.HasValue) query = query.Where(x => x.CreatedAt >= from.Value);
+    if (to.HasValue) query = query.Where(x => x.CreatedAt < to.Value);
+    var orders = await query.Select(x => new { x.Id, x.OrderNumber, x.Status, x.PaymentStatus, x.Currency, x.Total, x.CreatedAt }).ToListAsync(ct);
+    var paidOrders = orders.Where(x => x.PaymentStatus == "Paid").ToList();
+    var paidRevenue = paidOrders.GroupBy(x => x.Currency).Select(g => new { currency = g.Key, amount = g.Sum(x => x.Total) }).ToList();
+    var statusCounts = orders.GroupBy(x => x.Status).Select(g => new { status = g.Key, count = g.Count() }).ToList();
+    var dailyPaidRevenue = paidOrders.GroupBy(x => new { date = x.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd"), x.Currency })
+        .Select(g => new { g.Key.date, currency = g.Key.Currency, orders = g.Count(), revenue = g.Sum(x => x.Total) })
+        .OrderBy(x => x.date).ToList();
+    var lowStock = await db.Products.AsNoTracking().Where(x => x.IsPublished && x.StockQuantity <= 5)
+        .OrderBy(x => x.StockQuantity).Take(20)
+        .Select(x => new { x.Id, x.Name, x.NameAr, x.Sku, x.StockQuantity }).ToListAsync(ct);
+    var paidOrderIds = paidOrders.Select(x => x.Id).ToList();
+    var topProducts = await db.OrderItems.AsNoTracking().Where(x => paidOrderIds.Contains(x.OrderId))
+        .GroupBy(x => new { x.ProductName, x.Sku })
+        .Select(g => new { productName = g.Key.ProductName, sku = g.Key.Sku, quantity = g.Sum(x => x.Quantity), revenue = g.Sum(x => x.LineTotal) })
+        .OrderByDescending(x => x.quantity).Take(10).ToListAsync(ct);
+    return Results.Ok(new {
+        totalOrders = orders.Count,
+        pendingPaymentOrders = orders.Count(x => x.PaymentStatus == "PendingPayment"),
+        paidOrderCount = paidOrders.Count,
+        cancelledOrders = orders.Count(x => x.Status == "Cancelled"),
+        paidRevenue,
+        statusCounts,
+        dailyPaidRevenue,
+        lowStock,
+        topProducts
+    });
+});
+
 admin.MapGet("/settings", async (SportStoreDbContext db, CancellationToken ct) =>
 {
     var settings = await db.StoreSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
