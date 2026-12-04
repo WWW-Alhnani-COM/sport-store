@@ -76,6 +76,17 @@ v1.MapGet("/content/{slug}", async (string slug, SportStoreDbContext db, Cancell
     return page is null ? Results.NotFound() : Results.Ok(page);
 }).WithName("GetStoreContentPage");
 
+v1.MapPost("/coupons/validate", async (CouponValidationRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var code = (request.Code ?? "").Trim().ToUpperInvariant();
+    if (code.Length is < 3 or > 40 || request.Subtotal < 0)
+        return Results.BadRequest(new { message = "Enter a valid coupon code." });
+    var coupon = await db.DiscountCoupons.AsNoTracking().SingleOrDefaultAsync(x => x.Code == code, ct);
+    if (coupon is null || !coupon.IsAvailable(DateTimeOffset.UtcNow, request.Subtotal))
+        return Results.BadRequest(new { message = "This coupon is invalid, expired or not applicable to this order." });
+    return Results.Ok(new { code = coupon.Code, discountAmount = coupon.CalculateDiscount(request.Subtotal) });
+}).WithName("ValidateCoupon");
+
 v1.MapGet("/categories", async (SportStoreDbContext db, CancellationToken cancellationToken) =>
 {
     var categories = await db.Categories.AsNoTracking()
@@ -167,6 +178,52 @@ admin.AddEndpointFilter(async (context, next) =>
     if (expected.Length != actual.Length || !CryptographicOperations.FixedTimeEquals(expected, actual))
         return Results.Unauthorized();
     return await next(context);
+});
+
+admin.MapGet("/coupons", async (SportStoreDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.DiscountCoupons.AsNoTracking().OrderByDescending(x => x.Id)
+        .Select(x => new { x.Id, x.Code, x.Description, x.DescriptionAr, x.DiscountType, x.DiscountValue,
+            x.MinimumSubtotal, x.MaximumDiscount, x.StartsAt, x.EndsAt, x.MaxRedemptions, x.RedemptionCount, x.IsActive })
+        .ToListAsync(ct)));
+
+admin.MapPost("/coupons", async (CouponWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var validation = ValidateCoupon(request);
+    if (validation is not null) return Results.ValidationProblem(validation);
+    var code = request.Code.Trim().ToUpperInvariant();
+    if (await db.DiscountCoupons.AnyAsync(x => x.Code == code, ct))
+        return Results.Conflict(new { message = "Coupon code already exists." });
+    var coupon = new SportStore.Domain.Operations.DiscountCoupon(code, request.Description, request.DescriptionAr,
+        request.DiscountType, request.DiscountValue, request.MinimumSubtotal, request.MaximumDiscount,
+        request.StartsAt, request.EndsAt, request.MaxRedemptions, request.IsActive);
+    db.DiscountCoupons.Add(coupon);
+    await db.SaveChangesAsync(ct);
+    return Results.Created("/api/v1/admin/coupons/" + coupon.Id, new { coupon.Id, coupon.Code });
+});
+
+admin.MapPut("/coupons/{id:guid}", async (Guid id, CouponWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var validation = ValidateCoupon(request);
+    if (validation is not null) return Results.ValidationProblem(validation);
+    var coupon = await db.DiscountCoupons.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (coupon is null) return Results.NotFound();
+    var code = request.Code.Trim().ToUpperInvariant();
+    if (await db.DiscountCoupons.AnyAsync(x => x.Id != id && x.Code == code, ct))
+        return Results.Conflict(new { message = "Coupon code already exists." });
+    coupon.Update(code, request.Description, request.DescriptionAr, request.DiscountType, request.DiscountValue,
+        request.MinimumSubtotal, request.MaximumDiscount, request.StartsAt, request.EndsAt,
+        request.MaxRedemptions, request.IsActive);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+admin.MapDelete("/coupons/{id:guid}", async (Guid id, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var coupon = await db.DiscountCoupons.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (coupon is null) return Results.NotFound();
+    db.DiscountCoupons.Remove(coupon);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
 });
 
 admin.MapGet("/settings", async (SportStoreDbContext db, CancellationToken ct) =>
@@ -503,6 +560,23 @@ app.MapCustomerCommerce();
 
 app.Run();
 
+static Dictionary<string, string[]>? ValidateCoupon(CouponWriteRequest request)
+{
+    var errors = new Dictionary<string, string[]>();
+    if (string.IsNullOrWhiteSpace(request.Code) || request.Code.Trim().Length is < 3 or > 40 ||
+        request.Code.Any(ch => !char.IsLetterOrDigit(ch) && ch != '-' && ch != '_'))
+        errors["code"] = new[] { "Coupon code must be 3–40 letters, numbers, hyphens or underscores." };
+    if (request.DiscountType is not ("Percentage" or "Fixed")) errors["discountType"] = new[] { "Discount type must be Percentage or Fixed." };
+    if (request.DiscountValue <= 0 || (request.DiscountType == "Percentage" && request.DiscountValue > 100))
+        errors["discountValue"] = new[] { "Enter a valid discount value." };
+    if (request.MinimumSubtotal < 0 || request.MaximumDiscount is < 0)
+        errors["minimumSubtotal"] = new[] { "Minimum subtotal and maximum discount cannot be negative." };
+    if (request.MaxRedemptions is < 1) errors["maxRedemptions"] = new[] { "Maximum redemptions must be positive." };
+    if (request.StartsAt.HasValue && request.EndsAt.HasValue && request.EndsAt.Value <= request.StartsAt.Value)
+        errors["endsAt"] = new[] { "End date must be after start date." };
+    return errors.Count == 0 ? null : errors;
+}
+
 static void AddProductVariants(SportStoreDbContext db, Guid productId, List<ProductVariantWriteRequest>? variants)
 {
     if (variants is null) return;
@@ -557,3 +631,5 @@ public sealed record CategoryWriteRequest(string Name, string Slug, string? Desc
 public sealed record ContentPageWriteRequest(string Slug, string Title, string? TitleAr, string Body, string? BodyAr, bool IsPublished);
 public sealed record BannerWriteRequest(string Title, string? TitleAr, string? Subtitle, string? SubtitleAr, string? ImageUrl, string? MobileImageUrl, string? LinkUrl, int SortOrder, bool IsActive, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt);
 public sealed record StoreSettingsWriteRequest(string StoreName, string? StoreNameAr, string? LogoUrl, string? SupportEmail, string? SupportPhone, string? WhatsAppNumber, string DefaultCurrency, decimal DefaultShippingFee, decimal? FreeShippingThreshold, string? ShippingNotice, string? ShippingNoticeAr);
+public sealed record CouponValidationRequest(string Code, decimal Subtotal);
+public sealed record CouponWriteRequest(string Code, string? Description, string? DescriptionAr, string DiscountType, decimal DiscountValue, decimal MinimumSubtotal, decimal? MaximumDiscount, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, int? MaxRedemptions, bool IsActive);
