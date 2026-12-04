@@ -17,5 +17,12 @@ public sealed class Order
     public List<OrderItem> Items { get; private set; } = new();
 
     private Order() { }
+    public Order(string customerName, string? customerEmail, string? customerPhone, string currency, decimal subtotal, decimal shippingAmount, IReadOnlyCollection<OrderItem> items)
+    {
+        OrderNumber = "SS-" + DateTimeOffset.UtcNow.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        CustomerName = customerName.Trim(); CustomerEmail = string.IsNullOrWhiteSpace(customerEmail) ? null : customerEmail.Trim();
+        CustomerPhone = string.IsNullOrWhiteSpace(customerPhone) ? null : customerPhone.Trim(); Currency = currency.Trim().ToUpperInvariant();
+        Subtotal = subtotal; ShippingAmount = shippingAmount; Total = subtotal + shippingAmount; Status = "Pending"; PaymentStatus = "PendingPayment"; Items = items.ToList();
+    }
     public void UpdateStatus(string status) => Status = status;
 }
