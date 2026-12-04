@@ -9,6 +9,7 @@ import { customerRequest, getCustomerToken } from "../../lib/customer-session";
 
 type Profile = { id: string; fullName: string; email: string; phone?: string | null };
 type Address = { id: string; recipientName: string; phone: string; addressLine1: string; addressLine2?: string | null; city: string; region?: string | null; postalCode?: string | null; country: string; isDefault: boolean };
+type StoreConfig = { defaultCurrency: string; defaultShippingFee: number; freeShippingThreshold?: number | null; shippingNotice?: string | null; shippingNoticeAr?: string | null };
 
 export default function CheckoutPage() {
   const { language } = useLanguage();
@@ -16,6 +17,7 @@ export default function CheckoutPage() {
   const [items, setItems] = useState<CartLine[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [addresses, setAddresses] = useState<Address[]>([]);
+  const [storeConfig, setStoreConfig] = useState<StoreConfig>({ defaultCurrency: "USD", defaultShippingFee: 0 });
   const [addressId, setAddressId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -23,6 +25,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     setItems(readCart());
+    customerRequest<StoreConfig>("/api/v1/storefront/config").then(setStoreConfig).catch(() => undefined);
     if (!getCustomerToken()) return;
     Promise.all([
       customerRequest<Profile>("/api/v1/account/me"),
@@ -47,8 +50,12 @@ export default function CheckoutPage() {
     finally { setBusy(false); }
   }
 
-  const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const currency = items[0]?.currency || "USD";
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const currency = items[0]?.currency || storeConfig.defaultCurrency || "USD";
+  const qualifiesForFreeShipping = storeConfig.freeShippingThreshold != null && subtotal >= storeConfig.freeShippingThreshold;
+  const shippingFee = qualifiesForFreeShipping ? 0 : storeConfig.defaultShippingFee || 0;
+  const total = subtotal + shippingFee;
+  const shippingCurrencyMismatch = shippingFee > 0 && currency.toUpperCase() !== storeConfig.defaultCurrency.toUpperCase();
 
   return <main className="min-h-screen bg-[#f7f7f4]"><StorefrontHeader /><div className="mx-auto max-w-3xl px-5 py-12 sm:px-8">
     <p className="text-[10px] font-black uppercase tracking-[.2em] text-[#719b3f]">SPORT STORE / CHECKOUT</p>
@@ -63,9 +70,10 @@ export default function CheckoutPage() {
       {addresses.length ? <select value={addressId} onChange={e => setAddressId(e.target.value)} className="mt-4 h-12 w-full rounded-xl border border-black/10 bg-white px-3 text-sm">{addresses.map(address => <option key={address.id} value={address.id}>{address.recipientName} — {address.addressLine1}, {address.city}, {address.country}{address.isDefault ? (ar ? " (افتراضي)" : " (Default)") : ""}</option>)}</select> : <div className="mt-4 rounded-xl bg-[#f5f5f2] p-4 text-sm text-black/55">{ar ? "لا يوجد عنوان محفوظ. أضف عنواناً للمتابعة." : "No saved address. Add an address to continue."}<Link href="/account/addresses" className="mt-3 block font-bold underline">{ar ? "إضافة عنوان" : "Add address"}</Link></div>}
       <div className="my-7 border-t border-black/10" /><h2 className="font-black">{ar ? "مراجعة المنتجات" : "Review items"}</h2>
       <div className="mt-4 space-y-3">{items.map(item => <div key={item.productId} className="flex justify-between gap-3 text-sm"><span>{ar ? item.nameAr || item.name : item.name} × {item.quantity}</span><b>{(item.price * item.quantity).toFixed(2)} {item.currency}</b></div>)}</div>
-      <div className="mt-6 flex justify-between border-t border-black/10 pt-5"><b>{ar ? "الإجمالي" : "Subtotal"}</b><b>{total.toFixed(2)} {currency}</b></div>
-      <p className="mt-4 rounded-xl bg-[#f5f5f2] p-4 text-xs leading-6 text-black/55">{ar ? "تكلفة الشحن يتم تأكيدها من الإدارة. سيتم إنشاء الطلب بحالة بانتظار الدفع دون تحصيل أي مبلغ." : "Shipping cost will be confirmed by the store. The order will be created as PendingPayment; no charge will be made."}</p>
-      <button onClick={submit} disabled={!profile || !addressId || busy || !items.length} className="mt-5 h-12 w-full rounded-xl bg-[#101010] text-sm font-bold text-white disabled:opacity-40">{busy ? (ar ? "جارٍ إنشاء الطلب..." : "Creating order...") : (ar ? "تأكيد الطلب" : "Place order")}</button>
+      <div className="mt-6 space-y-3 border-t border-black/10 pt-5 text-sm"><div className="flex justify-between"><span className="text-black/55">{ar ? "المجموع الفرعي" : "Subtotal"}</span><b>{subtotal.toFixed(2)} {currency}</b></div><div className="flex justify-between"><span className="text-black/55">{ar ? "الشحن" : "Shipping"}</span><b>{shippingFee.toFixed(2)} {currency}</b></div>{qualifiesForFreeShipping && <p className="text-xs font-bold text-[#537d27]">{ar ? "تم تطبيق الشحن المجاني." : "Free shipping applied."}</p>}<div className="flex justify-between border-t border-black/10 pt-4 text-base"><b>{ar ? "الإجمالي" : "Total"}</b><b>{total.toFixed(2)} {currency}</b></div></div>
+      <p className="mt-4 rounded-xl bg-[#f5f5f2] p-4 text-xs leading-6 text-black/55">{ar ? storeConfig.shippingNoticeAr || "سيتم إنشاء الطلب بحالة بانتظار الدفع دون تحصيل أي مبلغ." : storeConfig.shippingNotice || "The order will be created as PendingPayment; no charge will be made."}</p>
+      {shippingCurrencyMismatch && <p role="alert" className="mt-3 text-xs text-red-600">{ar ? "عملة المنتجات لا تتوافق مع عملة رسوم الشحن. يرجى التواصل مع المتجر." : "Product currency does not match the configured shipping fee currency. Contact the store."}</p>}
+      <button onClick={submit} disabled={!profile || !addressId || busy || !items.length || shippingCurrencyMismatch} className="mt-5 h-12 w-full rounded-xl bg-[#101010] text-sm font-bold text-white disabled:opacity-40">{busy ? (ar ? "جارٍ إنشاء الطلب..." : "Creating order...") : (ar ? "تأكيد الطلب" : "Place order")}</button>
     </section>}
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700">{error}</p>}
   </div></main>;
