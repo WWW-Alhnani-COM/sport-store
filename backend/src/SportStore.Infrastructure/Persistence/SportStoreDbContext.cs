@@ -18,12 +18,27 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<DiscountCoupon> DiscountCoupons => Set<DiscountCoupon>();
     public DbSet<StoreContentPage> StoreContentPages => Set<StoreContentPage>();
     public DbSet<StoreBanner> StoreBanners => Set<StoreBanner>();
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<DiscountCoupon>(entity =>
+        {
+            entity.ToTable("discount_coupons");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(500);
+            entity.Property(x => x.DescriptionAr).HasMaxLength(500);
+            entity.Property(x => x.DiscountType).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.DiscountValue).HasPrecision(18, 2);
+            entity.Property(x => x.MinimumSubtotal).HasPrecision(18, 2);
+            entity.Property(x => x.MaximumDiscount).HasPrecision(18, 2);
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.HasIndex(x => new { x.IsActive, x.StartsAt, x.EndsAt });
+        });
         modelBuilder.Entity<StoreSettings>(entity =>
         {
             entity.ToTable("store_settings");
@@ -142,6 +157,8 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.Property(x => x.Currency).HasMaxLength(3).IsRequired();
             entity.Property(x => x.Subtotal).HasPrecision(18, 2);
             entity.Property(x => x.ShippingAmount).HasPrecision(18, 2);
+            entity.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+            entity.Property(x => x.CouponCode).HasMaxLength(40);
             entity.Property(x => x.Total).HasPrecision(18, 2);
             entity.HasIndex(x => new { x.Status, x.CreatedAt });
             entity.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
