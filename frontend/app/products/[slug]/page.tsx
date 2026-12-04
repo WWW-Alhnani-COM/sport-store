@@ -9,6 +9,7 @@ import { addToCart } from "../../../lib/cart";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
 
+type ProductVariant = { id: string; name: string; nameAr?: string | null; sku: string; price: number; stockQuantity: number };
 type ProductDetails = {
   id: string;
   name: string;
@@ -19,6 +20,7 @@ type ProductDetails = {
   descriptionAr?: string | null;
   imageUrl?: string | null;
   images?: string[];
+  variants?: ProductVariant[];
   basePrice: number;
   currency: string;
   stockQuantity: number;
@@ -37,6 +39,7 @@ export default function ProductDetailsPage() {
   const [added, setAdded] = useState(false);
   const [favorite, setFavorite] = useState(false);
   const [selectedImage, setSelectedImage] = useState("");
+  const [selectedVariantId, setSelectedVariantId] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,7 +53,7 @@ export default function ProductDetailsPage() {
         if (!response.ok) throw new Error("Product request failed");
         return (await response.json()) as ProductDetails;
       })
-      .then((value) => { setProduct(value); if (value) { setSelectedImage(value.imageUrl || value.images?.[0] || ""); void syncFavorites().then(() => setFavorite(isFavorite(value.id))); } })
+      .then((value) => { setProduct(value); if (value) { setSelectedImage(value.imageUrl || value.images?.[0] || ""); setSelectedVariantId(value.variants?.find(v => v.stockQuantity > 0)?.id || value.variants?.[0]?.id || ""); void syncFavorites().then(() => setFavorite(isFavorite(value.id))); } })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return;
         setFailed(true);
@@ -63,6 +66,10 @@ export default function ProductDetailsPage() {
 
   const title = product ? (ar ? product.nameAr || product.name : product.name) : "";
   const description = product ? (ar ? product.descriptionAr || product.description : product.description) : "";
+  const selectedVariant = product?.variants?.find(v => v.id === selectedVariantId) || null;
+  const displayPrice = selectedVariant?.price ?? product?.basePrice ?? 0;
+  const displayStock = selectedVariant?.stockQuantity ?? product?.stockQuantity ?? 0;
+  const displaySku = selectedVariant?.sku ?? product?.sku ?? "";
 
   return <main className="min-h-screen bg-[#f7f7f4]">
     <StorefrontHeader />
@@ -76,10 +83,10 @@ export default function ProductDetailsPage() {
         <section className="flex flex-col justify-center py-4">
           {product.category && <Link href={`/categories/${product.category.slug}`} className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#719b3f]">{ar ? product.category.nameAr || product.category.name : product.category.name}</Link>}
           <h1 className="mt-4 text-4xl font-black tracking-[-0.06em] sm:text-6xl">{title}</h1>
-          <p className="mt-5 text-2xl font-black">{new Intl.NumberFormat(ar ? "ar" : "en", { style: "currency", currency: product.currency }).format(product.basePrice)}</p>
+          <p className="mt-5 text-2xl font-black">{new Intl.NumberFormat(ar ? "ar" : "en", { style: "currency", currency: product.currency }).format(displayPrice)}</p>{product.variants && product.variants.length > 0 && <label className="mt-5 block max-w-sm text-xs font-bold">{ar ? "اختر المقاس أو اللون" : "Choose size or color"}<select value={selectedVariantId} onChange={e => setSelectedVariantId(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-black/10 bg-white px-3 text-sm">{product.variants.map(variant => <option key={variant.id} value={variant.id} disabled={variant.stockQuantity < 1}>{ar ? variant.nameAr || variant.name : variant.name} — {variant.price.toFixed(2)} {product.currency} {variant.stockQuantity < 1 ? (ar ? "(نفد المخزون)" : "(Out of stock)") : ""}</option>)}</select></label>}
           <p className="mt-8 max-w-xl whitespace-pre-line text-sm leading-8 text-black/60">{description}</p>
-          <div className="mt-8 flex flex-wrap items-center gap-4 border-y border-black/10 py-5 text-xs"><span className="text-black/45">{ar ? "رمز المنتج" : "SKU"}: {product.sku}</span><span className={product.stockQuantity > 0 ? "font-bold text-[#537d27]" : "font-bold text-red-600"}>{product.stockQuantity > 0 ? (ar ? "متوفر" : "In stock") : (ar ? "غير متوفر" : "Out of stock")}</span></div>
-          <div className="mt-7 flex flex-wrap gap-3"><button type="button" onClick={() => setFavorite(toggleFavorite({id:product.id,slug:product.slug,name:product.name,nameAr:product.nameAr,imageUrl:product.imageUrl,price:product.basePrice,currency:product.currency}).some(x=>x.id===product.id))} className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-black/15" aria-label={ar?"إضافة إلى المفضلة":"Add to favorites"}><Heart size={17} fill={favorite?"currentColor":"none"}/></button><button disabled={product.stockQuantity < 1} onClick={() => { addToCart({productId:product.id,slug:product.slug,name:product.name,nameAr:product.nameAr,imageUrl:product.imageUrl,sku:product.sku,price:product.basePrice,currency:product.currency}); setAdded(true); }} className="inline-flex h-12 items-center gap-2 rounded-full bg-[#101010] px-7 text-xs font-bold text-white disabled:opacity-40"><ShoppingBag size={16}/>{ar ? "أضف إلى السلة" : "Add to cart"}</button><Link href="/cart" className="inline-flex h-12 items-center rounded-full border border-black/15 px-7 text-xs font-bold">{ar ? "عرض السلة" : "View cart"}</Link></div>{added&&<p role="status" className="mt-3 text-xs font-bold text-[#537d27]">{ar?"تمت إضافة المنتج إلى السلة.":"Product added to cart."}</p>}
+          <div className="mt-8 flex flex-wrap items-center gap-4 border-y border-black/10 py-5 text-xs"><span className="text-black/45">{ar ? "رمز المنتج" : "SKU"}: {displaySku}</span><span className={displayStock > 0 ? "font-bold text-[#537d27]" : "font-bold text-red-600"}>{displayStock > 0 ? (ar ? "متوفر" : "In stock") : (ar ? "غير متوفر" : "Out of stock")}</span></div>
+          <div className="mt-7 flex flex-wrap gap-3"><button type="button" onClick={() => setFavorite(toggleFavorite({id:product.id,slug:product.slug,name:product.name,nameAr:product.nameAr,imageUrl:product.imageUrl,price:product.basePrice,currency:product.currency}).some(x=>x.id===product.id))} className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-black/15" aria-label={ar?"إضافة إلى المفضلة":"Add to favorites"}><Heart size={17} fill={favorite?"currentColor":"none"}/></button><button disabled={displayStock < 1 || (!!product.variants?.length && !selectedVariant)} onClick={() => { addToCart({productId:product.id,variantId:selectedVariant?.id,variantName:selectedVariant ? (ar ? selectedVariant.nameAr || selectedVariant.name : selectedVariant.name) : undefined,slug:product.slug,name:product.name,nameAr:product.nameAr,imageUrl:product.imageUrl,sku:displaySku,price:displayPrice,currency:product.currency}); setAdded(true); }} className="inline-flex h-12 items-center gap-2 rounded-full bg-[#101010] px-7 text-xs font-bold text-white disabled:opacity-40"><ShoppingBag size={16}/>{ar ? "أضف إلى السلة" : "Add to cart"}</button><Link href="/cart" className="inline-flex h-12 items-center rounded-full border border-black/15 px-7 text-xs font-bold">{ar ? "عرض السلة" : "View cart"}</Link></div>{added&&<p role="status" className="mt-3 text-xs font-bold text-[#537d27]">{ar?"تمت إضافة المنتج إلى السلة.":"Product added to cart."}</p>}
         </section>
       </div>}
     </div>
