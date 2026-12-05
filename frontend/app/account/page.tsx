@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {useEffect,useState} from "react";
 
 import {StorefrontHeader} from "../../components/storefront-header";
@@ -7,10 +8,10 @@ import {useLanguage} from "../../components/language-provider";
 import {clearCustomerSession,customerRequest,Customer,setCustomerSession,getCustomerToken} from "../../lib/customer-session";
 
 type Order={id:string;orderNumber:string;status:string;paymentStatus:string;currency:string;total:number;createdAt:string;items:{productName:string;quantity:number;lineTotal:number}[]};
-export default function AccountPage(){const {language}=useLanguage();const ar=language==="ar";const [mode,setMode]=useState<"login"|"register">("login");const [token,setToken]=useState(false);const [customer,setCustomer]=useState<Customer|null>(null);const [orders,setOrders]=useState<Order[]>([]);const [name,setName]=useState("");const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [phone,setPhone]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");
+export default function AccountPage(){const router=useRouter();const {language}=useLanguage();const ar=language==="ar";const [mode,setMode]=useState<"login"|"register">("login");const [token,setToken]=useState(false);const [customer,setCustomer]=useState<Customer|null>(null);const [orders,setOrders]=useState<Order[]>([]);const [name,setName]=useState("");const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [phone,setPhone]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");
  async function load(){try{const me=await customerRequest<Customer>("/api/v1/account/me");setCustomer(me);setToken(true);const list=await customerRequest<Order[]>("/api/v1/account/orders");setOrders(list);}catch{setToken(false);setCustomer(null);}}
  useEffect(()=>{if(getCustomerToken())load();},[]);
- async function submit(){setBusy(true);setError("");setNotice("");try{const path=mode==="register"?"/api/v1/account/register":"/api/v1/account/login";const data=await customerRequest<{token:string;customer:Customer}>(path,{method:"POST",body:JSON.stringify(mode==="register"?{fullName:name,email,password,phone}:{email,password})});setCustomerSession(data.token);setCustomer(data.customer);setToken(true);setPassword("");setNotice(ar?"تم تسجيل الدخول بنجاح.":"Signed in successfully.");await load();}catch(e){setError(e instanceof Error?e.message:"Authentication failed");}finally{setBusy(false)}}
+ async function submit(){setBusy(true);setError("");setNotice("");try{const path=mode==="register"?"/api/v1/account/register":"/api/v1/account/login";const data=await customerRequest<{token:string;customer:Customer}>(path,{method:"POST",body:JSON.stringify(mode==="register"?{fullName:name,email,password,phone}:{email,password})});setCustomerSession(data.token);setCustomer(data.customer);setToken(true);setPassword("");setNotice(ar?"تم تسجيل الدخول بنجاح.":"Signed in successfully.");await load();const nextPath=new URLSearchParams(window.location.search).get("next");if(nextPath?.startsWith("/")&&!nextPath.startsWith("//"))router.replace(nextPath);}catch(e){setError(e instanceof Error?e.message:"Authentication failed");}finally{setBusy(false)}}
  async function saveProfile(){if(!customer)return;setBusy(true);setError("");try{const updated=await customerRequest<Customer>("/api/v1/account/me",{method:"PUT",body:JSON.stringify({fullName:name||customer.fullName,phone})});setCustomer(updated);setNotice(ar?"تم تحديث الملف الشخصي.":"Profile updated.");}catch(e){setError(e instanceof Error?e.message:"Update failed")}finally{setBusy(false)}}
  function signOut(){clearCustomerSession();setCustomer(null);setToken(false);setOrders([]);}
 
