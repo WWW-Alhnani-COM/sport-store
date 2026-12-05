@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState } from "react";
+import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "../../../components/language-provider";
 import { ArrowRight, Dumbbell, Eye, EyeOff, Languages, LockKeyhole, ShieldCheck } from "lucide-react";
