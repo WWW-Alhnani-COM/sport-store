@@ -7,3 +7,12 @@
 .category-visual-football:before{content:"";width:43%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 50%,#171717 0 14%,transparent 15%),radial-gradient(circle at 18% 25%,#171717 0 9%,transparent 10%),radial-gradient(circle at 80% 25%,#171717 0 9%,transparent 10%),radial-gradient(circle at 25% 82%,#171717 0 9%,transparent 10%),radial-gradient(circle at 80% 78%,#171717 0 9%,transparent 10%),#f8f8f5;border:8px solid #171717;box-shadow:0 24px 35px rgba(0,0,0,.13);transform:rotate(-15deg)}
 .category-visual-outdoor:before{content:"";width:0;height:0;border-left:78px solid transparent;border-right:78px solid transparent;border-bottom:125px solid #171717;filter:drop-shadow(0 18px 12px rgba(0,0,0,.12))}.category-visual-outdoor:after{content:"";position:absolute;width:14px;height:90px;margin-top:32px;border-radius:99px;background:#b7f36b;transform:rotate(32deg)}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* SPORT STORE admin workspace */
+.sport-admin-shell { color:#101010; }
+.sport-admin-content > main > header { display:none !important; }
+body:has(.sport-admin-shell) footer { display:none !important; }
+.sport-admin-content > main { min-height:calc(100vh - 72px) !important; }
+@media (max-width:1023px) {
+  .sport-admin-content { padding-inline-start:0; }
+}
