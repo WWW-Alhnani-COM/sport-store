@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../components/storefront-header";
 import { useLanguage } from "../../components/language-provider";
-import { CartLine, clearCart, readCart } from "../../lib/cart";
+import { CartLine, clearCart, syncCustomerCart } from "../../lib/cart";
 import { customerRequest, getCustomerToken } from "../../lib/customer-session";
 
 type Profile = { id: string; fullName: string; email: string; phone?: string | null };
@@ -28,7 +28,7 @@ export default function CheckoutPage() {
   const [done, setDone] = useState<{ orderNumber: string; paymentStatus: string; discountAmount?: number; total?: number } | null>(null);
 
   useEffect(() => {
-    setItems(readCart());
+    void syncCustomerCart().then(setItems);
     customerRequest<StoreConfig>("/api/v1/storefront/config").then(setStoreConfig).catch(() => undefined);
     if (!getCustomerToken()) return;
     Promise.all([

@@ -3,12 +3,12 @@ import Link from "next/link";
 import {useEffect,useState} from "react";
 import {StorefrontHeader} from "../../components/storefront-header";
 import {useLanguage} from "../../components/language-provider";
-import {CartLine,cartLineKey,readCart,removeCartItem,updateCartQuantity} from "../../lib/cart";
+import {CartLine,cartLineKey,readCart,removeCartItem,updateCartQuantity,syncCustomerCart} from "../../lib/cart";
 
 export default function CartPage(){
  const {language}=useLanguage();const ar=language==="ar";const [items,setItems]=useState<CartLine[]>([]);
  const refresh=()=>setItems(readCart());
- useEffect(()=>{refresh();window.addEventListener("storage",refresh);window.addEventListener("sport-store-cart-updated",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("sport-store-cart-updated",refresh)};},[]);
+ useEffect(()=>{void syncCustomerCart().then(setItems);refresh();window.addEventListener("storage",refresh);window.addEventListener("sport-store-cart-updated",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("sport-store-cart-updated",refresh)};},[]);
  const currency=items[0]?.currency||"USD";const total=items.reduce((s,x)=>s+x.price*x.quantity,0);
  return <main className="min-h-screen bg-[#f7f7f4]"><StorefrontHeader/><div className="mx-auto max-w-5xl px-5 py-12 sm:px-8"><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#719b3f]">SPORT STORE / CART</p><h1 className="mt-3 text-5xl font-black tracking-[-.07em]">{ar?"سلة التسوق":"Your cart"}</h1>
  {!items.length?<section className="mt-9 rounded-3xl border border-black/10 bg-white px-6 py-20 text-center"><h2 className="text-xl font-black">{ar?"سلتك فارغة":"Your cart is empty"}</h2><Link href="/products" className="mt-5 inline-flex rounded-full bg-black px-6 py-3 text-xs font-bold text-white">{ar?"تصفح المنتجات":"Explore products"}</Link></section>

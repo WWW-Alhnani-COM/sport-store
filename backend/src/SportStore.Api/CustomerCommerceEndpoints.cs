@@ -137,6 +137,95 @@ public static class CustomerCommerceEndpoints
             return Results.NoContent();
         });
 
+        account.MapGet("/cart", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+
+            var rows = await db.CustomerCartItems.AsNoTracking().Where(x => x.CustomerId == id)
+                .OrderBy(x => x.CreatedAt).ToListAsync(ct);
+            var productIds = rows.Select(x => x.ProductId).Distinct().ToList();
+            var products = await db.Products.AsNoTracking()
+                .Where(x => productIds.Contains(x.Id) && x.IsPublished)
+                .ToDictionaryAsync(x => x.Id, ct);
+            var variantIds = rows.Where(x => x.VariantId.HasValue).Select(x => x.VariantId!.Value).Distinct().ToList();
+            var variants = await db.ProductVariants.AsNoTracking()
+                .Where(x => variantIds.Contains(x.Id) && x.IsActive)
+                .ToDictionaryAsync(x => x.Id, ct);
+
+            var result = rows.Where(x => products.ContainsKey(x.ProductId))
+                .Where(x => !x.VariantId.HasValue || variants.ContainsKey(x.VariantId.Value))
+                .Select(x =>
+                {
+                    var product = products[x.ProductId];
+                    var variant = x.VariantId.HasValue ? variants[x.VariantId.Value] : null;
+                    return new
+                    {
+                        productId = x.ProductId,
+                        variantId = x.VariantId,
+                        variantName = variant?.Name,
+                        variantNameAr = variant?.NameAr,
+                        slug = product.Slug,
+                        name = product.Name,
+                        nameAr = product.NameAr,
+                        imageUrl = product.ImageUrl,
+                        sku = variant?.Sku ?? product.Sku,
+                        price = variant?.Price ?? product.BasePrice,
+                        currency = product.Currency,
+                        quantity = x.Quantity
+                    };
+                }).ToList();
+            return Results.Ok(result);
+        });
+
+        account.MapPut("/cart", async Task<IResult> (CartSyncRequest request, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            if (request.Items is null || request.Items.Count > 50)
+                return Results.BadRequest(new { message = "The cart can contain up to 50 product lines." });
+            if (request.Items.Any(x => x.ProductId == Guid.Empty || x.Quantity is < 1 or > 99))
+                return Results.BadRequest(new { message = "Each cart line must include a product and a quantity between 1 and 99." });
+
+            var requested = request.Items.GroupBy(x => new { x.ProductId, x.VariantId })
+                .Select(g => new { g.Key.ProductId, g.Key.VariantId, Quantity = g.Sum(x => x.Quantity) }).ToList();
+            if (requested.Any(x => x.Quantity is < 1 or > 99))
+                return Results.BadRequest(new { message = "Each product quantity must be between 1 and 99." });
+
+            var productIds = requested.Select(x => x.ProductId).Distinct().ToList();
+            var products = await db.Products.Where(x => productIds.Contains(x.Id) && x.IsPublished).ToListAsync(ct);
+            if (products.Count != productIds.Count)
+                return Results.Conflict(new { message = "One or more cart products are unavailable." });
+            var variants = await db.ProductVariants.Where(x => productIds.Contains(x.ProductId)).ToListAsync(ct);
+
+            foreach (var product in products)
+            {
+                var lines = requested.Where(x => x.ProductId == product.Id).ToList();
+                var variantsForProduct = variants.Where(x => x.ProductId == product.Id).ToList();
+                if (variantsForProduct.Count > 0 && lines.Any(x => x.VariantId is null))
+                    return Results.BadRequest(new { message = $"Select a variant for {product.Name}." });
+                if (variantsForProduct.Count == 0 && lines.Any(x => x.VariantId is not null))
+                    return Results.Conflict(new { message = $"A selected variant is unavailable for {product.Name}." });
+                if (lines.Sum(x => x.Quantity) > product.StockQuantity)
+                    return Results.Conflict(new { message = $"Insufficient stock for {product.Name}." });
+                foreach (var line in lines.Where(x => x.VariantId.HasValue))
+                {
+                    var variant = variantsForProduct.SingleOrDefault(x => x.Id == line.VariantId && x.IsActive);
+                    if (variant is null)
+                        return Results.Conflict(new { message = "One or more selected variants are unavailable." });
+                    if (variant.StockQuantity < line.Quantity)
+                        return Results.Conflict(new { message = $"Insufficient stock for {variant.Name}." });
+                }
+            }
+
+            var existing = await db.CustomerCartItems.Where(x => x.CustomerId == id).ToListAsync(ct);
+            db.CustomerCartItems.RemoveRange(existing);
+            foreach (var line in requested)
+                db.CustomerCartItems.Add(new CustomerCartItem(id.Value, line.ProductId, line.VariantId, line.Quantity));
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
         account.MapGet("/favorites", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
         {
             var id = Tokens.ReadCustomerId(http, config);
@@ -283,6 +372,8 @@ public static class CustomerCommerceEndpoints
     public sealed record RegisterRequest(string FullName, string Email, string Password, string? Phone);
     public sealed record LoginRequest(string Email, string Password);
     public sealed record ProfileRequest(string FullName, string? Phone);
+    public sealed record CartSyncLine(Guid ProductId, int Quantity, Guid? VariantId = null);
+    public sealed record CartSyncRequest(List<CartSyncLine> Items);
     public sealed record CheckoutLine(Guid ProductId, int Quantity, Guid? VariantId = null);
     public sealed record CheckoutRequest(List<CheckoutLine> Items, Guid? AddressId, string? CouponCode = null);
     public sealed record AddressRequest(string RecipientName, string Phone, string AddressLine1, string? AddressLine2,

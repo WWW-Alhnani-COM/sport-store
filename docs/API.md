@@ -23,11 +23,16 @@ Manage bilingual names/descriptions, slug, SKU, image URL, price/currency, stock
 
 Adjustment body: `{ "productId": "uuid", "quantityChange": 5, "reason": "Restock", "note": "Optional note" }`. Positive values add stock; negative values remove stock. Zero adjustments and negative resulting stock are rejected. Each accepted adjustment writes an immutable movement record with the resulting stock balance.
 
+## Customer cart and orders
+- `GET /account/cart` returns the signed-in customer cart with current product/variant pricing.
+- `PUT /account/cart` replaces the signed-in customer cart; accepts `{ "items": [{ "productId": "uuid", "variantId": "uuid-or-null", "quantity": 1 }] }`. Guest carts remain in the browser and merge into the account cart after sign-in.
+- `POST /checkout` validates customer, address, current product and variant stock, and coupon rules; creates an order with `PendingPayment`, updates stock, and stores shipping details.
+
 ## Orders
 - `GET /admin/orders?status=Pending`
 - `PUT /admin/orders/{id}/status` with `{ "status": "Processing" }`
 
-Supported order states: Pending, Processing, Shipped, Delivered, Cancelled. Order and order-item tables are now prepared for checkout integration. No public order-creation or checkout endpoint is exposed yet; orders will remain empty until customer identity and secure checkout are implemented. Payment is still disabled and the payment status default is `PendingPayment`.
+Supported order states: Pending, Processing, Shipped, Delivered, Cancelled. Checkout creates customer-owned orders with payment status `PendingPayment`; no payment is collected while the payment provider is disabled.
 
 ## Database and frontend
 The API applies EF Core migrations at startup when `ConnectionStrings:DefaultConnection` is configured. The initial migration seeds categories only, not sample products. Set `NEXT_PUBLIC_API_BASE_URL` on the frontend service to the API origin and configure `Cors:AllowedOrigins` if needed.
@@ -35,3 +40,6 @@ The API applies EF Core migrations at startup when `ConnectionStrings:DefaultCon
 ## Frontend routes
 - `/admin`: product management.
 - `/admin/operations`: inventory adjustments, movement history, and order status operations.
+- `/account`: customer sign-in, registration, profile, and order summary.
+- `/account/addresses`, `/account/orders`, `/account/orders/[id]`: customer address book and order history.
+- `/cart`, `/checkout`, `/favorites`: browser guest cart with signed-in cart/favorites synchronization and order placement.
