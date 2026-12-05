@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { useLanguage } from "../../components/language-provider";
+import { useLanguage } from "../language-provider";
 import {
   LayoutDashboard, Package, Tags, ClipboardList, Users, TicketPercent,
-  Image, FileText, Settings, Languages, LogOut, Menu, X, Dumbbell, Boxes
+  Image, FileText, Settings, Languages, LogOut, Menu, Dumbbell, Boxes
 } from "lucide-react";
 
 const links = [
