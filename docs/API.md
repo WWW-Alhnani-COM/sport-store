@@ -32,7 +32,7 @@ Adjustment body: `{ "productId": "uuid", "quantityChange": 5, "reason": "Restock
 - `GET /admin/orders?status=Pending`
 - `PUT /admin/orders/{id}/status` with `{ "status": "Processing" }`
 
-Supported order states: Pending, Processing, Shipped, Delivered, Cancelled. Order and order-item tables are now prepared for checkout integration. No public order-creation or checkout endpoint is exposed yet; orders will remain empty until customer identity and secure checkout are implemented. Payment is still disabled and the payment status default is `PendingPayment`.
+Supported order states: Pending, Processing, Shipped, Delivered, Cancelled. Checkout creates customer-owned orders with payment status `PendingPayment`; no payment is collected while the payment provider is disabled.
 
 ## Database and frontend
 The API applies EF Core migrations at startup when `ConnectionStrings:DefaultConnection` is configured. The initial migration seeds categories only, not sample products. Set `NEXT_PUBLIC_API_BASE_URL` on the frontend service to the API origin and configure `Cors:AllowedOrigins` if needed.
