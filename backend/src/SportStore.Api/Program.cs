@@ -352,9 +352,10 @@ admin.MapGet("/dashboard", async (SportStoreDbContext db, CancellationToken ct) 
     var publishedProducts = await db.Products.CountAsync(x => x.IsPublished, ct);
     var totalOrders = await db.Orders.CountAsync(ct);
     var pendingOrders = await db.Orders.CountAsync(x => x.Status == "Pending", ct);
+    var pendingPaymentOrders = await db.Orders.CountAsync(x => x.PaymentStatus == "PendingPayment" && x.Status != "Cancelled", ct);
     var totalCustomers = await db.Customers.CountAsync(ct);
     var revenue = await db.Orders.Where(x => x.PaymentStatus == "Paid" && x.Status != "Cancelled").SumAsync(x => (decimal?)x.Total, ct) ?? 0m;
-    return Results.Ok(new { totalProducts, publishedProducts, totalOrders, pendingOrders, totalCustomers, revenue });
+    return Results.Ok(new { totalProducts, publishedProducts, totalOrders, pendingOrders, pendingPaymentOrders, totalCustomers, revenue });
 });
 
 admin.MapGet("/customers", async (int? take, SportStoreDbContext db, CancellationToken ct) =>
