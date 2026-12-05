@@ -184,6 +184,8 @@ public static class CustomerCommerceEndpoints
             if (id is null) return Results.Unauthorized();
             if (request.Items is null || request.Items.Count > 50)
                 return Results.BadRequest(new { message = "The cart can contain up to 50 product lines." });
+            if (request.Items.Any(x => x.ProductId == Guid.Empty || x.Quantity is < 1 or > 99))
+                return Results.BadRequest(new { message = "Each cart line must include a product and a quantity between 1 and 99." });
 
             var requested = request.Items.GroupBy(x => new { x.ProductId, x.VariantId })
                 .Select(g => new { g.Key.ProductId, g.Key.VariantId, Quantity = g.Sum(x => x.Quantity) }).ToList();
@@ -194,7 +196,7 @@ public static class CustomerCommerceEndpoints
             var products = await db.Products.Where(x => productIds.Contains(x.Id) && x.IsPublished).ToListAsync(ct);
             if (products.Count != productIds.Count)
                 return Results.Conflict(new { message = "One or more cart products are unavailable." });
-            var variants = await db.ProductVariants.Where(x => productIds.Contains(x.ProductId) && x.IsActive).ToListAsync(ct);
+            var variants = await db.ProductVariants.Where(x => productIds.Contains(x.ProductId)).ToListAsync(ct);
 
             foreach (var product in products)
             {
@@ -208,7 +210,7 @@ public static class CustomerCommerceEndpoints
                     return Results.Conflict(new { message = $"Insufficient stock for {product.Name}." });
                 foreach (var line in lines.Where(x => x.VariantId.HasValue))
                 {
-                    var variant = variantsForProduct.SingleOrDefault(x => x.Id == line.VariantId);
+                    var variant = variantsForProduct.SingleOrDefault(x => x.Id == line.VariantId && x.IsActive);
                     if (variant is null)
                         return Results.Conflict(new { message = "One or more selected variants are unavailable." });
                     if (variant.StockQuantity < line.Quantity)
