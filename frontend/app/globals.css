@@ -16,3 +16,5 @@ body:has(.sport-admin-shell) footer { display:none !important; }
 @media (max-width:1023px) {
   .sport-admin-content { padding-inline-start:0; }
 }
+
+body:has(.admin-login-screen) footer { display:none !important; }
