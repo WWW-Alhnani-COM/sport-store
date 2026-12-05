@@ -34,6 +34,7 @@ export default function HomePage() {
     <main id="top" className="overflow-hidden">
       <div className="bg-[#101010] px-4 py-2.5 text-center text-[9px] font-bold uppercase tracking-[0.22em] text-white sm:text-[10px]">{ar ? "مصمم للحركة ✳ مستلزمات رياضية حول العالم" : "Built for movement ✳ Worldwide sports essentials"}</div>
       <StorefrontHeader />
+      {catalogError && <div role="alert" className="mx-auto mt-4 max-w-[1440px] rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-sm text-red-700">{ar ? "تعذر تحميل بعض بيانات المتجر. حاول تحديث الصفحة أو تصفح المنتجات مباشرة." : "Some store data could not be loaded. Refresh the page or browse products directly."}</div>}
       {banners[0] && <section className="relative mx-auto mt-5 max-w-[1440px] overflow-hidden rounded-2xl bg-[#101010] text-white">
         {banners[0].imageUrl && <picture><source media="(max-width: 640px)" srcSet={banners[0].mobileImageUrl || banners[0].imageUrl} /><img src={banners[0].imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-65" /></picture>}
         <a href={banners[0].linkUrl || "/products"} className="relative z-10 flex min-h-[150px] flex-col justify-center gap-2 px-7 py-8 sm:min-h-[190px] sm:px-12">
