@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../components/storefront-header";
 import { useLanguage } from "../../components/language-provider";
-import { CartLine, clearCart, readCart, syncCustomerCart } from "../../lib/cart";
+import { CartLine, clearCart, syncCustomerCart } from "../../lib/cart";
 import { customerRequest, getCustomerToken } from "../../lib/customer-session";
 
 type Profile = { id: string; fullName: string; email: string; phone?: string | null };
