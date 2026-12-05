@@ -23,9 +23,36 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
     public DbSet<StoreContentPage> StoreContentPages => Set<StoreContentPage>();
     public DbSet<StoreBanner> StoreBanners => Set<StoreBanner>();
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
+    public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
+    public DbSet<StoreNotification> StoreNotifications => Set<StoreNotification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AdminAuditLog>(entity =>
+        {
+            entity.ToTable("admin_audit_logs");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ActorEmail).HasMaxLength(254).IsRequired();
+            entity.Property(x => x.Action).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.HttpMethod).HasMaxLength(12).IsRequired();
+            entity.Property(x => x.Path).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.IpAddress).HasMaxLength(64);
+            entity.Property(x => x.UserAgent).HasMaxLength(500);
+            entity.HasIndex(x => x.CreatedAt);
+            entity.HasIndex(x => new { x.ActorEmail, x.CreatedAt });
+        });
+        modelBuilder.Entity<StoreNotification>(entity =>
+        {
+            entity.ToTable("store_notifications");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.TitleAr).HasMaxLength(200);
+            entity.Property(x => x.Message).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.MessageAr).HasMaxLength(2000);
+            entity.Property(x => x.Type).HasMaxLength(30).IsRequired();
+            entity.HasIndex(x => new { x.CustomerId, x.CreatedAt });
+            entity.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<DiscountCoupon>(entity =>
         {
             entity.ToTable("discount_coupons");
