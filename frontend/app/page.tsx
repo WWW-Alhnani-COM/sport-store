@@ -28,7 +28,7 @@ export default function HomePage() {
       fetch(API + "/api/v1/categories", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) throw new Error("Categories unavailable"); return await response.json() as Category[]; }),
       fetch(API + "/api/v1/products?sort=featured&page=1&pageSize=8", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) throw new Error("Products unavailable"); return await response.json() as ProductResponse; }),
       fetch(API + "/api/v1/storefront/banners", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) return [] as Banner[]; return await response.json() as Banner[]; }),
-      fetch(API + "/api/v1/storefront/config", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) return {} as StorefrontConfig; return await response.json() as StorefrontConfig; }),
+      fetch(API + "/api/v1/storefront/config", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) return {} as StorefrontConfig; return await response.json() as StorefrontConfig; }).catch(() => ({} as StorefrontConfig)),
     ]).then(([categoryRows, productRows, bannerRows, config]) => { setCategories(categoryRows); setFeatured(productRows.items || []); setBanners(bannerRows || []); setHeroImageUrl(config.heroImageUrl || null); })
       .catch(error => { if (error instanceof Error && error.name !== "AbortError") setCatalogError(true); });
     return () => controller.abort();
