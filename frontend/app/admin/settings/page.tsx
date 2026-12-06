@@ -4,6 +4,7 @@ import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
+import { ImageUploader } from "../../../components/admin/image-uploader";
 
 const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://sport-store-api.onrender.com").replace(/\/$/, "");
 type Settings = { storeName: string; storeNameAr?: string | null; logoUrl?: string | null; supportEmail?: string | null; supportPhone?: string | null; whatsAppNumber?: string | null; defaultCurrency: string; defaultShippingFee: number; freeShippingThreshold?: number | null; shippingNotice?: string | null; shippingNoticeAr?: string | null };
@@ -35,7 +36,7 @@ export default function AdminSettingsPage() {
     {ready && <section className="mt-7 rounded-2xl border border-black/10 bg-white p-6 sm:p-8"><h2 className="text-lg font-black">{ar ? "هوية المتجر والتواصل" : "Store identity and contact"}</h2><div className="mt-5 grid gap-4 sm:grid-cols-2">
       {field(ar ? "اسم المتجر بالإنجليزية" : "Store name", "storeName")}
       {field(ar ? "اسم المتجر بالعربية" : "Arabic store name", "storeNameAr")}
-      {field(ar ? "رابط الشعار" : "Logo URL", "logoUrl")}
+      <ImageUploader label={ar ? "شعار المتجر" : "Store logo"} folder="store" value={settings.logoUrl || ""} onChange={v => change("logoUrl", String(v))} />
       {field("Support email", "supportEmail", "email")}
       {field(ar ? "هاتف الدعم" : "Support phone", "supportPhone", "tel")}
       {field("WhatsApp", "whatsAppNumber", "tel")}
