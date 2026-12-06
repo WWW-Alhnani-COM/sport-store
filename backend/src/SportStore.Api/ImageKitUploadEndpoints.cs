@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
 
 namespace SportStore.Api;
 
@@ -16,7 +17,7 @@ public static class ImageKitUploadEndpoints
     {
         admin.MapPost("/uploads/images", async (
             IFormFile file,
-            string folder,
+            [FromForm] string folder,
             IConfiguration configuration,
             IHttpClientFactory clients,
             CancellationToken cancellationToken) =>
