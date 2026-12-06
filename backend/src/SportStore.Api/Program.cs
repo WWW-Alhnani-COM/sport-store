@@ -36,6 +36,29 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "spor
    .WithName("Health");
 
 var v1 = app.MapGroup("/api/v1");
+
+v1.MapPost("/admin/auth/login", (AdminLoginRequest request, IConfiguration config) =>
+{
+    var configuredEmail = config["Admin:Email"];
+    var configuredPassword = config["Admin:Password"];
+    var signingSecret = config["Admin:TokenSecret"];
+    if (string.IsNullOrWhiteSpace(configuredEmail) || string.IsNullOrWhiteSpace(configuredPassword) ||
+        string.IsNullOrWhiteSpace(signingSecret) || signingSecret.Length < 64)
+        return Results.Problem("Admin email/password authentication is not configured.", statusCode: 503);
+
+    var suppliedEmail = (request.Email ?? "").Trim();
+    var suppliedPassword = request.Password ?? "";
+    var emailMatches = string.Equals(suppliedEmail, configuredEmail.Trim(), StringComparison.OrdinalIgnoreCase);
+    var expectedPassword = Encoding.UTF8.GetBytes(configuredPassword);
+    var actualPassword = Encoding.UTF8.GetBytes(suppliedPassword);
+    var passwordMatches = expectedPassword.Length == actualPassword.Length &&
+        CryptographicOperations.FixedTimeEquals(expectedPassword, actualPassword);
+    if (!emailMatches || !passwordMatches)
+        return Results.Unauthorized();
+
+    var expiresAt = DateTimeOffset.UtcNow.AddHours(8);
+    return Results.Ok(new { token = CreateAdminToken(configuredEmail.Trim(), expiresAt, signingSecret), expiresAt });
+}).WithName("AdminLogin");
 v1.MapGet("/storefront/config", async (SportStoreDbContext db, CancellationToken ct) =>
 {
     var settings = await db.StoreSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
@@ -168,16 +191,40 @@ v1.MapGet("/products/{slug}", async (string slug, SportStoreDbContext db, Cancel
 var admin = v1.MapGroup("/admin");
 admin.AddEndpointFilter(async (context, next) =>
 {
-    var configuredKey = builder.Configuration["Admin:ApiKey"];
-    if (string.IsNullOrWhiteSpace(configuredKey) || configuredKey.Length < 32)
-        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-    if (!context.HttpContext.Request.Headers.TryGetValue("X-Admin-Key", out var suppliedKey))
+    var http = context.HttpContext;
+    var secret = builder.Configuration["Admin:TokenSecret"];
+    var authorization = http.Request.Headers.Authorization.ToString();
+    var suppliedToken = authorization.StartsWith("Bearer ", StringComparison.Ordinal)
+        ? authorization[7..].Trim()
+        : http.Request.Headers["X-Admin-Key"].ToString();
+    var actorEmail = ReadAdminToken(suppliedToken, secret);
+    if (actorEmail is null)
         return Results.Unauthorized();
-    var expected = Encoding.UTF8.GetBytes(configuredKey);
-    var actual = Encoding.UTF8.GetBytes(suppliedKey.ToString());
-    if (expected.Length != actual.Length || !CryptographicOperations.FixedTimeEquals(expected, actual))
-        return Results.Unauthorized();
-    return await next(context);
+
+    var result = await next(context);
+    if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method))
+    {
+        try
+        {
+            var db = http.RequestServices.GetRequiredService<SportStoreDbContext>();
+            var path = http.Request.Path.Value ?? "/api/v1/admin";
+            var action = $"{http.Request.Method} {path}";
+            if (action.Length > 80) action = action[..80];
+            var userAgent = http.Request.Headers.UserAgent.ToString();
+            db.AdminAuditLogs.Add(new SportStore.Domain.Operations.AdminAuditLog(
+                actorEmail, action, http.Request.Method, path.Length > 500 ? path[..500] : path,
+                result is IStatusCodeHttpResult statusResult && statusResult.StatusCode.HasValue
+                    ? statusResult.StatusCode.Value : http.Response.StatusCode,
+                http.Connection.RemoteIpAddress?.ToString(),
+                userAgent.Length > 500 ? userAgent[..500] : userAgent));
+            await db.SaveChangesAsync(http.RequestAborted);
+        }
+        catch (Exception exception)
+        {
+            app.Logger.LogError(exception, "Could not persist admin audit event for {Path}", http.Request.Path);
+        }
+    }
+    return result;
 });
 
 admin.MapGet("/coupons", async (SportStoreDbContext db, CancellationToken ct) =>
@@ -345,6 +392,40 @@ admin.MapGet("/categories", async (SportStoreDbContext db, CancellationToken ct)
     Results.Ok(await db.Categories.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
         .Select(x => new { x.Id, x.Name, x.NameAr, x.Slug, x.IsActive }).ToListAsync(ct)));
 
+
+admin.MapGet("/audit-logs", async (int? take, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var limit = Math.Clamp(take ?? 100, 1, 500);
+    return Results.Ok(await db.AdminAuditLogs.AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(limit)
+        .Select(x => new { x.Id, x.ActorEmail, x.Action, x.HttpMethod, x.Path, x.StatusCode,
+            x.IpAddress, x.UserAgent, x.CreatedAt }).ToListAsync(ct));
+});
+
+admin.MapGet("/notifications", async (int? take, SportStoreDbContext db, CancellationToken ct) =>
+{
+    var limit = Math.Clamp(take ?? 100, 1, 500);
+    return Results.Ok(await db.StoreNotifications.AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(limit)
+        .Select(x => new { x.Id, x.CustomerId, CustomerEmail = db.Customers.Where(c => c.Id == x.CustomerId).Select(c => c.Email).FirstOrDefault(),
+            x.Title, x.TitleAr, x.Message, x.MessageAr, x.Type, x.IsRead, x.CreatedAt }).ToListAsync(ct));
+});
+
+admin.MapPost("/notifications/broadcast", async (AdminNotificationRequest request, SportStoreDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > 200 ||
+        string.IsNullOrWhiteSpace(request.Message) || request.Message.Trim().Length > 2000 ||
+        request.TitleAr?.Length > 200 || request.MessageAr?.Length > 2000 ||
+        (request.Type is not null && request.Type.Length > 30))
+        return Results.BadRequest(new { message = "A valid notification title, message and type are required." });
+    var customers = await db.Customers.AsNoTracking().Select(x => x.Id).ToListAsync(ct);
+    if (customers.Count == 0)
+        return Results.Conflict(new { message = "There are no registered customers to notify." });
+    foreach (var customerId in customers)
+        db.StoreNotifications.Add(new SportStore.Domain.Operations.StoreNotification(
+            customerId, request.Title.Trim(), request.TitleAr?.Trim(), request.Message.Trim(),
+            request.MessageAr?.Trim(), string.IsNullOrWhiteSpace(request.Type) ? "Info" : request.Type.Trim()));
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { sent = customers.Count });
+});
 
 admin.MapGet("/dashboard", async (SportStoreDbContext db, CancellationToken ct) =>
 {
@@ -553,6 +634,14 @@ admin.MapPut("/orders/{id:guid}/status", async (Guid id, OrderStatusRequest requ
         }
     }
     order.UpdateStatus(request.Status);
+    var customer = await db.Customers.SingleOrDefaultAsync(x => x.Email == order.CustomerEmail, ct);
+    if (customer is not null)
+    {
+        db.StoreNotifications.Add(new SportStore.Domain.Operations.StoreNotification(
+            customer.Id, "Order status updated", "تم تحديث حالة الطلب",
+            $"Your order {order.OrderNumber} is now {order.Status}.",
+            $"تم تحديث حالة طلبك رقم {order.OrderNumber} إلى {order.Status}.", "Order"));
+    }
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 });
@@ -560,6 +649,38 @@ admin.MapPut("/orders/{id:guid}/status", async (Guid id, OrderStatusRequest requ
 app.MapCustomerCommerce();
 
 app.Run();
+
+static string CreateAdminToken(string email, DateTimeOffset expiresAt, string secret)
+{
+    var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{email}|{expiresAt.ToUnixTimeSeconds()}"))
+        .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    var signature = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(payload));
+    var encodedSignature = Convert.ToBase64String(signature).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    return $"{payload}.{encodedSignature}";
+}
+
+static string? ReadAdminToken(string token, string? secret)
+{
+    if (string.IsNullOrWhiteSpace(secret) || secret.Length < 64 || string.IsNullOrWhiteSpace(token))
+        return null;
+    try
+    {
+        var parts = token.Split('.');
+        if (parts.Length != 2) return null;
+        var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(parts[0]));
+        var signatureText = parts[1].Replace('-', '+').Replace('_', '/');
+        var supplied = Convert.FromBase64String(signatureText + new string('=', (4 - signatureText.Length % 4) % 4));
+        if (!CryptographicOperations.FixedTimeEquals(expected, supplied)) return null;
+        var payloadText = parts[0].Replace('-', '+').Replace('_', '/');
+        var payload = Encoding.UTF8.GetString(Convert.FromBase64String(payloadText + new string('=', (4 - payloadText.Length % 4) % 4)));
+        var fields = payload.Split('|');
+        if (fields.Length != 2 || string.IsNullOrWhiteSpace(fields[0]) ||
+            !long.TryParse(fields[1], out var expiry) || expiry <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+            return null;
+        return fields[0];
+    }
+    catch { return null; }
+}
 
 static Dictionary<string, string[]>? ValidateCoupon(CouponWriteRequest request)
 {
@@ -619,6 +740,9 @@ static Dictionary<string, string[]>? ValidateProduct(ProductWriteRequest request
         errors["galleryImageUrls"] = new[] { "Gallery images must be valid HTTP or HTTPS URLs." };
     return errors.Count == 0 ? null : errors;
 }
+
+public sealed record AdminLoginRequest(string Email, string Password);
+public sealed record AdminNotificationRequest(string Title, string? TitleAr, string Message, string? MessageAr, string? Type = "Info");
 
 public sealed record ProductWriteRequest(
     string Name, string? NameAr, string Slug, string Sku, string Description, string? DescriptionAr,

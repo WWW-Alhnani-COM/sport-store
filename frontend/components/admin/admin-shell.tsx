@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "../language-provider";
 import {
   LayoutDashboard, Package, Tags, ClipboardList, Users, TicketPercent,
-  Image, FileText, Settings, Languages, LogOut, Menu, Dumbbell, Boxes
+  Image, FileText, Settings, Languages, LogOut, Menu, Dumbbell, Boxes, Bell, History
 } from "lucide-react";
 
 const links = [
@@ -19,6 +19,8 @@ const links = [
   { href: "/admin/banners", icon: Image, en: "Banners", ar: "البنرات" },
   { href: "/admin/content", icon: FileText, en: "Pages & content", ar: "الصفحات والمحتوى" },
   { href: "/admin/settings", icon: Settings, en: "Store settings", ar: "إعدادات المتجر" },
+  { href: "/admin/notifications", icon: Bell, en: "Notifications", ar: "الإشعارات" },
+  { href: "/admin/audit-logs", icon: History, en: "Activity log", ar: "سجل العمليات" },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
