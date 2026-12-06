@@ -74,6 +74,7 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.Property(x => x.StoreName).HasMaxLength(200).IsRequired();
             entity.Property(x => x.StoreNameAr).HasMaxLength(200);
             entity.Property(x => x.LogoUrl).HasMaxLength(2048);
+            entity.Property(x => x.HeroImageUrl).HasMaxLength(2048);
             entity.Property(x => x.SupportEmail).HasMaxLength(254);
             entity.Property(x => x.SupportPhone).HasMaxLength(40);
             entity.Property(x => x.WhatsAppNumber).HasMaxLength(40);
