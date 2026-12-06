@@ -92,7 +92,10 @@ public static class ImageKitUploadEndpoints
             }
         })
         .WithName("UploadAdminImage")
-        .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImageBytes + 1024 * 1024));
+        .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImageBytes + 1024 * 1024))
+        // This API authenticates admin uploads with an explicit Bearer/X-Admin-Key header,
+        // not browser cookies. Disable form antiforgery token enforcement for this endpoint.
+        .DisableAntiforgery();
 
         return admin;
     }
