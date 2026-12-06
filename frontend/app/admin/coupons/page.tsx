@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
@@ -17,11 +18,11 @@ export default function AdminCouponsPage() {
 
   async function load(k = key) {
     setBusy(true); setError("");
-    try { const r = await fetch(API + "/api/v1/admin/coupons", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load coupons"); setRows(await r.json()); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
+    try { const r = await adminFetch(API + "/api/v1/admin/coupons", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load coupons"); setRows(await r.json()); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
     catch (e) { setReady(false); setError(e instanceof Error ? e.message : "Request failed"); }
     finally { setBusy(false); }
   }
-  useEffect(() => { const saved = sessionStorage.getItem("sport-store-admin-key"); if (saved) { setKey(saved); load(saved); } }, []);
+  useEffect(() => { const saved = getAdminSession(); if (saved) { setKey(saved); load(saved); } }, []);
   function edit(row: Coupon) {
     setEditing(row.id);
     setDraft({ code: row.code, description: row.description || "", descriptionAr: row.descriptionAr || "", discountType: row.discountType, discountValue: row.discountValue, minimumSubtotal: row.minimumSubtotal, maximumDiscount: row.maximumDiscount ?? null, startsAt: row.startsAt ? row.startsAt.slice(0, 16) : "", endsAt: row.endsAt ? row.endsAt.slice(0, 16) : "", maxRedemptions: row.maxRedemptions ?? null, isActive: row.isActive });
@@ -32,7 +33,7 @@ export default function AdminCouponsPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const payload = { ...draft, code: draft.code.trim().toUpperCase(), startsAt: draft.startsAt ? new Date(draft.startsAt).toISOString() : null, endsAt: draft.endsAt ? new Date(draft.endsAt).toISOString() : null };
-      const r = await fetch(API + (editing ? "/api/v1/admin/coupons/" + editing : "/api/v1/admin/coupons"), { method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify(payload) });
+      const r = await adminFetch(API + (editing ? "/api/v1/admin/coupons/" + editing : "/api/v1/admin/coupons"), { method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify(payload) });
       if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save coupon"); }
       setNotice(ar ? "تم حفظ رمز الخصم." : "Coupon saved."); reset(); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
@@ -41,7 +42,7 @@ export default function AdminCouponsPage() {
   async function remove(row: Coupon) {
     if (!window.confirm(ar ? "حذف رمز الخصم؟" : "Delete this coupon?")) return;
     setBusy(true); setError(""); setNotice("");
-    try { const r = await fetch(API + "/api/v1/admin/coupons/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } }); if (!r.ok) throw new Error("Unable to delete coupon"); setNotice(ar ? "تم حذف الرمز." : "Coupon deleted."); await load(); }
+    try { const r = await adminFetch(API + "/api/v1/admin/coupons/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } }); if (!r.ok) throw new Error("Unable to delete coupon"); setNotice(ar ? "تم حذف الرمز." : "Coupon deleted."); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Delete failed"); }
     finally { setBusy(false); }
   }
