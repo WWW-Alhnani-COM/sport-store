@@ -3,8 +3,10 @@
 import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import type { ElementType } from "react";
+import { useLanguage } from "../../../components/language-provider";
 import {
-  Activity, ArrowDownLeft, ArrowUpLeft, ArrowUpRight, Bell, Boxes, ChartNoAxesCombined,
+  Activity, ArrowUpLeft, ArrowUpRight, Bell, Boxes, ChartNoAxesCombined,
   ClipboardList, FileText, Image, Package, RefreshCw, Settings, ShieldCheck, ShoppingBag,
   Tags, TicketPercent, Users, Wallet, AlertCircle, CheckCircle2, Clock3
 } from "lucide-react";
@@ -24,7 +26,7 @@ type Stats = {
 function MetricCard({
   label, value, detail, icon: Icon, href, accent = false,
 }: {
-  label: string; value: string | number; detail: string; icon: React.ElementType; href: string; accent?: boolean;
+  label: string; value: string | number; detail: string; icon: ElementType; href: string; accent?: boolean;
 }) {
   return (
     <Link href={href} className={`group relative overflow-hidden rounded-2xl border p-5 transition duration-200 hover:-translate-y-1 hover:shadow-lg ${accent ? "border-[#b7f36b] bg-[#b7f36b]" : "border-black/[.07] bg-white"}`}>
@@ -55,7 +57,8 @@ export default function AdminDashboard() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const ar = typeof window !== "undefined" && document.documentElement.dir === "rtl";
+  const { language } = useLanguage();
+  const ar = language === "ar";
 
   const load = useCallback(async () => {
     if (!getAdminSession()) return;
