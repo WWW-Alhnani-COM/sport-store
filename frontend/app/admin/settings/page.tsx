@@ -37,7 +37,7 @@ export default function AdminSettingsPage() {
       {field(ar ? "اسم المتجر بالإنجليزية" : "Store name", "storeName")}
       {field(ar ? "اسم المتجر بالعربية" : "Arabic store name", "storeNameAr")}
       <ImageUploader label={ar ? "شعار المتجر" : "Store logo"} folder="store" value={settings.logoUrl || ""} onChange={v => change("logoUrl", String(v))} />
-      <ImageUploader label={ar ? "صورة بطاقة Performance / 001 (PNG أو WebP شفافة)" : "Performance / 001 hero image (transparent PNG or WebP)"} folder="store" value={settings.heroImageUrl || ""} onChange={v => change("heroImageUrl", String(v))} />
+      <ImageUploader label={ar ? "صورة بطاقة Performance / 001 (PNG أو WebP شفافة)" : "Performance / 001 hero image (transparent PNG or WebP)"} folder="store" value={settings.heroImageUrl || ""} onChange={v => change("heroImageUrl", String(v))} transparentOnly />
       {field("Support email", "supportEmail", "email")}
       {field(ar ? "هاتف الدعم" : "Support phone", "supportPhone", "tel")}
       {field("WhatsApp", "whatsAppNumber", "tel")}
