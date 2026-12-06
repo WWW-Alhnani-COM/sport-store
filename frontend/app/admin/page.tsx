@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../lib/admin-session";
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "../../components/language-provider";
 import { Check, LockKeyhole, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
@@ -34,8 +35,8 @@ export default function AdminProductsPage() {
     setBusy(true); setError("");
     try {
       const [p, c] = await Promise.all([
-        fetch(`${API}/api/v1/admin/products`, { headers: { "X-Admin-Key": key }, cache: "no-store" }),
-        fetch(`${API}/api/v1/admin/categories`, { headers: { "X-Admin-Key": key }, cache: "no-store" }),
+        adminFetch(`${API}/api/v1/admin/products`, { headers: { "X-Admin-Key": key }, cache: "no-store" }),
+        adminFetch(`${API}/api/v1/admin/categories`, { headers: { "X-Admin-Key": key }, cache: "no-store" }),
       ]);
       if (p.status === 401 || c.status === 401) throw new Error(ar ? "مفتاح الإدارة غير صحيح." : "Invalid admin key.");
       if (!p.ok || !c.ok) throw new Error(ar ? "تعذر الوصول إلى الإدارة. تحقق من إعداد مفتاح API." : "Admin API unavailable. Check the API key configuration.");
@@ -44,7 +45,7 @@ export default function AdminProductsPage() {
     } catch (e) { setAuthenticated(false); setError(e instanceof Error ? e.message : "Request failed"); }
     finally { setBusy(false); }
   }
-  useEffect(() => { const saved = sessionStorage.getItem("sport-store-admin-key"); if (saved) setKey(saved); }, []);
+  useEffect(() => { const saved = getAdminSession(); if (saved) setKey(saved); }, []);
   useEffect(() => { if (key && !authenticated) void load(); }, [key]);
 
   function startEdit(product: Product) {
@@ -61,7 +62,7 @@ export default function AdminProductsPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const url = editing ? `${API}/api/v1/admin/products/${editing}` : `${API}/api/v1/admin/products`;
-      const response = await fetch(url, { method: editing ? "PUT" : "POST", headers, body: JSON.stringify({ ...draft, categoryId: draft.categoryId || null, galleryImageUrls: draft.galleryImageUrlsText.split("\n").map(x => x.trim()).filter(Boolean), variants: draft.variantsText.split("\n").map(line => line.split("|").map(x => x.trim())).filter(parts => parts.length >= 5 && parts[0] && parts[2]).map(parts => ({ name: parts[0], nameAr: parts[1] || null, sku: parts[2], price: Number(parts[3]), stockQuantity: Number(parts[4]), isActive: true })) }) });
+      const response = await adminFetch(url, { method: editing ? "PUT" : "POST", headers, body: JSON.stringify({ ...draft, categoryId: draft.categoryId || null, galleryImageUrls: draft.galleryImageUrlsText.split("\n").map(x => x.trim()).filter(Boolean), variants: draft.variantsText.split("\n").map(line => line.split("|").map(x => x.trim())).filter(parts => parts.length >= 5 && parts[0] && parts[2]).map(parts => ({ name: parts[0], nameAr: parts[1] || null, sku: parts[2], price: Number(parts[3]), stockQuantity: Number(parts[4]), isActive: true })) }) });
       if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.message || (ar ? "تعذر حفظ المنتج." : "Could not save product.")); }
       setNotice(ar ? "تم حفظ المنتج." : "Product saved."); startNew(); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
@@ -71,7 +72,7 @@ export default function AdminProductsPage() {
     if (!window.confirm(ar ? `حذف المنتج «${product.nameAr || product.name}» نهائياً؟` : `Permanently delete “${product.name}”?`)) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch(`${API}/api/v1/admin/products/${product.id}`, { method: "DELETE", headers });
+      const response = await adminFetch(`${API}/api/v1/admin/products/${product.id}`, { method: "DELETE", headers });
       if (!response.ok) throw new Error(ar ? "تعذر حذف المنتج." : "Could not delete product.");
       setProducts(current => current.filter(x => x.id !== product.id));
       if (editing === product.id) startNew();
