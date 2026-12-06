@@ -6,6 +6,7 @@ public sealed class Product
     public Guid? CategoryId { get; private set; }
     public Category? Category { get; private set; }
     public string Name { get; private set; } = string.Empty;
+    public string Brand { get; private set; } = string.Empty;
     public string? NameAr { get; private set; }
     public string Slug { get; private set; } = string.Empty;
     public string Sku { get; private set; } = string.Empty;
@@ -28,6 +29,8 @@ public sealed class Product
             stockQuantity, false, false, categoryId);
     }
 
+
+    public void SetBrand(string brand) => Brand = brand.Trim();
 
     public void AdjustStock(int quantityChange)
     {
