@@ -117,7 +117,7 @@ v1.MapGet("/categories", async (SportStoreDbContext db, CancellationToken cancel
         .Where(x => x.IsActive)
         .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
         .Select(x => new {
-            x.Id, x.Name, x.NameAr, x.Slug, x.Description, x.DescriptionAr,
+            x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.Description, x.DescriptionAr,
             x.ImageUrl, x.SortOrder
         })
         .ToListAsync(cancellationToken);
@@ -129,7 +129,7 @@ v1.MapGet("/categories/{slug}", async (string slug, SportStoreDbContext db, Canc
     var category = await db.Categories.AsNoTracking()
         .Where(x => x.IsActive && x.Slug == slug)
         .Select(x => new {
-            x.Id, x.Name, x.NameAr, x.Slug, x.Description, x.DescriptionAr, x.ImageUrl
+            x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.Description, x.DescriptionAr, x.ImageUrl
         })
         .SingleOrDefaultAsync(cancellationToken);
     return category is null ? Results.NotFound() : Results.Ok(category);
@@ -164,7 +164,7 @@ v1.MapGet("/products", async (
     var total = await query.CountAsync(cancellationToken);
     var items = await query.Skip((currentPage - 1) * currentPageSize).Take(currentPageSize)
         .Select(x => new {
-            x.Id, x.Name, x.NameAr, x.Slug, x.Sku, x.Description, x.DescriptionAr,
+            x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.Sku, x.Description, x.DescriptionAr,
             x.ImageUrl, x.BasePrice, x.Currency, x.StockQuantity, x.IsFeatured,
             Images = db.ProductImages.Where(image => image.ProductId == x.Id).OrderBy(image => image.SortOrder).Select(image => image.Url).ToList(),
             Category = x.Category == null ? null : new { x.Category.Name, x.Category.NameAr, x.Category.Slug }
@@ -178,7 +178,7 @@ v1.MapGet("/products/{slug}", async (string slug, SportStoreDbContext db, Cancel
     var product = await db.Products.AsNoTracking()
         .Where(x => x.IsPublished && x.Slug == slug)
         .Select(x => new {
-            x.Id, x.Name, x.NameAr, x.Slug, x.Sku, x.Description, x.DescriptionAr,
+            x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.Sku, x.Description, x.DescriptionAr,
             x.ImageUrl, x.BasePrice, x.Currency, x.StockQuantity, x.IsFeatured,
             Images = db.ProductImages.Where(image => image.ProductId == x.Id).OrderBy(image => image.SortOrder).Select(image => image.Url).ToList(),
             Variants = db.ProductVariants.Where(variant => variant.ProductId == x.Id && variant.IsActive).OrderBy(variant => variant.Name)
@@ -393,7 +393,7 @@ admin.MapDelete("/banners/{id:guid}", async (Guid id, SportStoreDbContext db, Ca
 
 admin.MapGet("/categories", async (SportStoreDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Categories.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
-        .Select(x => new { x.Id, x.Name, x.NameAr, x.Slug, x.IsActive }).ToListAsync(ct)));
+        .Select(x => new { x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.IsActive }).ToListAsync(ct)));
 
 
 admin.MapGet("/audit-logs", async (int? take, SportStoreDbContext db, CancellationToken ct) =>
@@ -493,7 +493,7 @@ admin.MapDelete("/categories/{id:guid}", async (Guid id, SportStoreDbContext db,
 admin.MapGet("/products", async (SportStoreDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Products.AsNoTracking().OrderByDescending(x => x.CreatedAt)
         .Select(x => new {
-            x.Id, x.Name, x.NameAr, x.Slug, x.Sku, x.Description, x.DescriptionAr,
+            x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.Sku, x.Description, x.DescriptionAr,
             x.ImageUrl, x.BasePrice, x.Currency, x.StockQuantity, x.IsFeatured, x.IsPublished,
             x.CategoryId, CategoryName = x.Category == null ? null : x.Category.Name,
             GalleryImageUrls = db.ProductImages.Where(image => image.ProductId == x.Id).OrderBy(image => image.SortOrder).Select(image => image.Url).ToList(),
