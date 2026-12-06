@@ -1,6 +1,6 @@
 "use client";
 
-import { adminFetch, getAdminSession } from "../../lib/admin-session";
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
