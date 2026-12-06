@@ -117,7 +117,7 @@ v1.MapGet("/categories", async (SportStoreDbContext db, CancellationToken cancel
         .Where(x => x.IsActive)
         .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
         .Select(x => new {
-            x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.Description, x.DescriptionAr,
+            x.Id, x.Name, x.NameAr, x.Slug, x.Description, x.DescriptionAr,
             x.ImageUrl, x.SortOrder
         })
         .ToListAsync(cancellationToken);
@@ -393,7 +393,7 @@ admin.MapDelete("/banners/{id:guid}", async (Guid id, SportStoreDbContext db, Ca
 
 admin.MapGet("/categories", async (SportStoreDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Categories.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
-        .Select(x => new { x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.IsActive }).ToListAsync(ct)));
+        .Select(x => new { x.Id, x.Name, x.NameAr, x.Slug, x.IsActive }).ToListAsync(ct)));
 
 
 admin.MapGet("/audit-logs", async (int? take, SportStoreDbContext db, CancellationToken ct) =>
