@@ -7,8 +7,8 @@ import { useLanguage } from "../../../components/language-provider";
 import { ImageUploader } from "../../../components/admin/image-uploader";
 
 const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://sport-store-api.onrender.com").replace(/\/$/, "");
-type Settings = { storeName: string; storeNameAr?: string | null; logoUrl?: string | null; supportEmail?: string | null; supportPhone?: string | null; whatsAppNumber?: string | null; defaultCurrency: string; defaultShippingFee: number; freeShippingThreshold?: number | null; shippingNotice?: string | null; shippingNoticeAr?: string | null };
-const empty: Settings = { storeName: "SPORT STORE", storeNameAr: "سبورت ستور", logoUrl: "", supportEmail: "", supportPhone: "", whatsAppNumber: "", defaultCurrency: "USD", defaultShippingFee: 0, freeShippingThreshold: null, shippingNotice: "", shippingNoticeAr: "" };
+type Settings = { storeName: string; storeNameAr?: string | null; logoUrl?: string | null; heroImageUrl?: string | null; supportEmail?: string | null; supportPhone?: string | null; whatsAppNumber?: string | null; defaultCurrency: string; defaultShippingFee: number; freeShippingThreshold?: number | null; shippingNotice?: string | null; shippingNoticeAr?: string | null };
+const empty: Settings = { storeName: "SPORT STORE", storeNameAr: "سبورت ستور", logoUrl: "", heroImageUrl: "", supportEmail: "", supportPhone: "", whatsAppNumber: "", defaultCurrency: "USD", defaultShippingFee: 0, freeShippingThreshold: null, shippingNotice: "", shippingNoticeAr: "" };
 
 export default function AdminSettingsPage() {
   const { language } = useLanguage(); const ar = language === "ar";
@@ -37,6 +37,7 @@ export default function AdminSettingsPage() {
       {field(ar ? "اسم المتجر بالإنجليزية" : "Store name", "storeName")}
       {field(ar ? "اسم المتجر بالعربية" : "Arabic store name", "storeNameAr")}
       <ImageUploader label={ar ? "شعار المتجر" : "Store logo"} folder="store" value={settings.logoUrl || ""} onChange={v => change("logoUrl", String(v))} />
+      <ImageUploader label={ar ? "صورة بطاقة Performance / 001 (PNG أو WebP شفافة)" : "Performance / 001 hero image (transparent PNG or WebP)"} folder="store" value={settings.heroImageUrl || ""} onChange={v => change("heroImageUrl", String(v))} transparentOnly />
       {field("Support email", "supportEmail", "email")}
       {field(ar ? "هاتف الدعم" : "Support phone", "supportPhone", "tel")}
       {field("WhatsApp", "whatsAppNumber", "tel")}

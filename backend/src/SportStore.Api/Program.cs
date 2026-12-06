@@ -70,6 +70,7 @@ v1.MapGet("/storefront/config", async (SportStoreDbContext db, CancellationToken
         storeName = settings?.StoreName ?? "SPORT STORE",
         storeNameAr = settings?.StoreNameAr ?? "سبورت ستور",
         logoUrl = settings?.LogoUrl,
+        heroImageUrl = settings?.HeroImageUrl,
         supportEmail = settings?.SupportEmail,
         supportPhone = settings?.SupportPhone,
         whatsAppNumber = settings?.WhatsAppNumber,
@@ -280,7 +281,7 @@ admin.MapGet("/settings", async (SportStoreDbContext db, CancellationToken ct) =
 {
     var settings = await db.StoreSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
     return settings is null ? Results.Problem("Store settings are not initialized.", statusCode: 503) : Results.Ok(new {
-        settings.StoreName, settings.StoreNameAr, settings.LogoUrl, settings.SupportEmail, settings.SupportPhone,
+        settings.StoreName, settings.StoreNameAr, settings.LogoUrl, settings.HeroImageUrl, settings.SupportEmail, settings.SupportPhone,
         settings.WhatsAppNumber, settings.DefaultCurrency, settings.DefaultShippingFee, settings.FreeShippingThreshold,
         settings.ShippingNotice, settings.ShippingNoticeAr
     });
@@ -289,7 +290,7 @@ admin.MapGet("/settings", async (SportStoreDbContext db, CancellationToken ct) =
 admin.MapPut("/settings", async (StoreSettingsWriteRequest request, SportStoreDbContext db, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.StoreName) || request.StoreName.Length > 200 ||
-        request.StoreNameAr is { Length: > 200 } || request.LogoUrl is { Length: > 2048 } ||
+        request.StoreNameAr is { Length: > 200 } || request.LogoUrl is { Length: > 2048 } || request.HeroImageUrl is { Length: > 2048 } ||
         request.SupportEmail is { Length: > 254 } || request.SupportPhone is { Length: > 40 } ||
         request.WhatsAppNumber is { Length: > 40 } || string.IsNullOrWhiteSpace(request.DefaultCurrency) ||
         request.DefaultCurrency.Length != 3 || request.DefaultShippingFee < 0 ||
@@ -300,7 +301,7 @@ admin.MapPut("/settings", async (StoreSettingsWriteRequest request, SportStoreDb
     if (settings is null) return Results.Problem("Store settings are not initialized.", statusCode: 503);
     settings.Update(request.StoreName, request.StoreNameAr, request.LogoUrl, request.SupportEmail,
         request.SupportPhone, request.WhatsAppNumber, request.DefaultCurrency, request.DefaultShippingFee,
-        request.FreeShippingThreshold, request.ShippingNotice, request.ShippingNoticeAr);
+        request.FreeShippingThreshold, request.ShippingNotice, request.ShippingNoticeAr, request.HeroImageUrl);
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 });
@@ -758,6 +759,6 @@ public sealed record OrderStatusRequest(string Status);
 public sealed record CategoryWriteRequest(string Name, string Slug, string? Description, string? NameAr = null, string? DescriptionAr = null, string? ImageUrl = null, int SortOrder = 0, bool IsActive = true);
 public sealed record ContentPageWriteRequest(string Slug, string Title, string? TitleAr, string Body, string? BodyAr, bool IsPublished);
 public sealed record BannerWriteRequest(string Title, string? TitleAr, string? Subtitle, string? SubtitleAr, string? ImageUrl, string? MobileImageUrl, string? LinkUrl, int SortOrder, bool IsActive, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt);
-public sealed record StoreSettingsWriteRequest(string StoreName, string? StoreNameAr, string? LogoUrl, string? SupportEmail, string? SupportPhone, string? WhatsAppNumber, string DefaultCurrency, decimal DefaultShippingFee, decimal? FreeShippingThreshold, string? ShippingNotice, string? ShippingNoticeAr);
+public sealed record StoreSettingsWriteRequest(string StoreName, string? StoreNameAr, string? LogoUrl, string? SupportEmail, string? SupportPhone, string? WhatsAppNumber, string DefaultCurrency, decimal DefaultShippingFee, decimal? FreeShippingThreshold, string? ShippingNotice, string? ShippingNoticeAr, string? HeroImageUrl = null);
 public sealed record CouponValidationRequest(string Code, decimal Subtotal);
 public sealed record CouponWriteRequest(string Code, string? Description, string? DescriptionAr, string DiscountType, decimal DiscountValue, decimal MinimumSubtotal, decimal? MaximumDiscount, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, int? MaxRedemptions, bool IsActive);
