@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
@@ -24,7 +25,7 @@ export default function AdminCategories() {
   async function load(k = key) {
     setBusy(true); setError("");
     try {
-      const response = await fetch(API + "/api/v1/admin/categories", { headers: { "X-Admin-Key": k }, cache: "no-store" });
+      const response = await adminFetch(API + "/api/v1/admin/categories", { headers: { "X-Admin-Key": k }, cache: "no-store" });
       if (!response.ok) throw new Error(response.status === 401 ? "Invalid admin key" : "Unable to load categories");
       setRows(await response.json());
       setAuthenticated(true);
@@ -33,7 +34,7 @@ export default function AdminCategories() {
     finally { setBusy(false); }
   }
 
-  useEffect(() => { const saved = sessionStorage.getItem("sport-store-admin-key"); if (saved) { setKey(saved); load(saved); } }, []);
+  useEffect(() => { const saved = getAdminSession(); if (saved) { setKey(saved); load(saved); } }, []);
 
   function edit(row: Category) {
     setEditing(row.id);
@@ -45,7 +46,7 @@ export default function AdminCategories() {
   async function save() {
     setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch(API + (editing ? "/api/v1/admin/categories/" + editing : "/api/v1/admin/categories"), {
+      const response = await adminFetch(API + (editing ? "/api/v1/admin/categories/" + editing : "/api/v1/admin/categories"), {
         method: editing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", "X-Admin-Key": key },
         body: JSON.stringify(draft),
@@ -61,7 +62,7 @@ export default function AdminCategories() {
     if (!window.confirm(ar ? "هل تريد حذف هذا التصنيف؟" : "Delete this category?")) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch(API + "/api/v1/admin/categories/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } });
+      const response = await adminFetch(API + "/api/v1/admin/categories/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } });
       if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.message || (ar ? "تعذر حذف التصنيف. قد يحتوي على منتجات." : "Unable to delete category. It may contain products.")); }
       setNotice(ar ? "تم حذف التصنيف." : "Category deleted."); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Delete failed"); }
