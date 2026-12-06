@@ -9,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddSportStoreInfrastructure(builder.Configuration);
+builder.Services.AddHttpClient("ImageKit", client => client.Timeout = TimeSpan.FromMinutes(2));
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
 builder.Services.AddCors(options => options.AddPolicy("Storefront", policy =>
 {
@@ -226,6 +227,8 @@ admin.AddEndpointFilter(async (context, next) =>
     }
     return result;
 });
+
+admin.MapImageKitUploads();
 
 admin.MapGet("/coupons", async (SportStoreDbContext db, CancellationToken ct) =>
     Results.Ok(await db.DiscountCoupons.AsNoTracking().OrderByDescending(x => x.Id)
