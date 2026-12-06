@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
@@ -14,15 +15,15 @@ export default function AdminSettingsPage() {
   const [ready, setReady] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   async function load(k = key) {
     setBusy(true); setError("");
-    try { const r = await fetch(API + "/api/v1/admin/settings", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load settings"); setSettings({ ...empty, ...await r.json() }); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
+    try { const r = await adminFetch(API + "/api/v1/admin/settings", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load settings"); setSettings({ ...empty, ...await r.json() }); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
     catch (e) { setReady(false); setError(e instanceof Error ? e.message : "Request failed"); }
     finally { setBusy(false); }
   }
-  useEffect(() => { const saved = sessionStorage.getItem("sport-store-admin-key"); if (saved) { setKey(saved); load(saved); } }, []);
+  useEffect(() => { const saved = getAdminSession(); if (saved) { setKey(saved); load(saved); } }, []);
   function change<K extends keyof Settings>(field: K, value: Settings[K]) { setSettings(s => ({ ...s, [field]: value })); }
   async function save() {
     setBusy(true); setError(""); setNotice("");
-    try { const r = await fetch(API + "/api/v1/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify({ ...settings, freeShippingThreshold: settings.freeShippingThreshold === null || settings.freeShippingThreshold === undefined ? null : Number(settings.freeShippingThreshold) }) }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save settings"); } setNotice(ar ? "تم حفظ إعدادات المتجر." : "Store settings saved."); await load(); }
+    try { const r = await adminFetch(API + "/api/v1/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify({ ...settings, freeShippingThreshold: settings.freeShippingThreshold === null || settings.freeShippingThreshold === undefined ? null : Number(settings.freeShippingThreshold) }) }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save settings"); } setNotice(ar ? "تم حفظ إعدادات المتجر." : "Store settings saved."); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
     finally { setBusy(false); }
   }
@@ -30,7 +31,7 @@ export default function AdminSettingsPage() {
 
   return <main className="min-h-screen bg-[#f5f5f2]"><StorefrontHeader /><div className="mx-auto max-w-5xl px-5 py-10 sm:px-8">
     <p className="text-[10px] font-black uppercase tracking-[.2em] text-[#719b3f]">SPORT STORE / SETTINGS</p><h1 className="mt-3 text-4xl font-black">{ar ? "إعدادات المتجر" : "Store settings"}</h1>
-    {!ready && <section className="mt-7 max-w-lg rounded-2xl border border-black/10 bg-white p-6"><p className="text-sm text-black/55">{ar ? "أدخل مفتاح الإدارة." : "Enter the admin API key."}</p><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="Admin API key" className="mt-4 h-11 w-full rounded-xl border px-3 text-sm" /><button onClick={() => load()} disabled={!key || busy} className="mt-3 h-11 rounded-xl bg-black px-5 text-xs font-bold text-white">{ar ? "دخول" : "Sign in"}</button></section>}
+    {!ready && !getAdminSession() && <section className="mt-7 max-w-lg rounded-2xl border border-black/10 bg-white p-6"><p className="text-sm text-black/55">{ar ? "أدخل مفتاح الإدارة." : "Enter the admin API key."}</p><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="Admin API key" className="mt-4 h-11 w-full rounded-xl border px-3 text-sm" /><button onClick={() => load()} disabled={!key || busy} className="mt-3 h-11 rounded-xl bg-black px-5 text-xs font-bold text-white">{ar ? "دخول" : "Sign in"}</button></section>}
     {ready && <section className="mt-7 rounded-2xl border border-black/10 bg-white p-6 sm:p-8"><h2 className="text-lg font-black">{ar ? "هوية المتجر والتواصل" : "Store identity and contact"}</h2><div className="mt-5 grid gap-4 sm:grid-cols-2">
       {field(ar ? "اسم المتجر بالإنجليزية" : "Store name", "storeName")}
       {field(ar ? "اسم المتجر بالعربية" : "Arabic store name", "storeNameAr")}

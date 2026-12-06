@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
@@ -24,7 +25,7 @@ export default function AdminCategories() {
   async function load(k = key) {
     setBusy(true); setError("");
     try {
-      const response = await fetch(API + "/api/v1/admin/categories", { headers: { "X-Admin-Key": k }, cache: "no-store" });
+      const response = await adminFetch(API + "/api/v1/admin/categories", { headers: { "X-Admin-Key": k }, cache: "no-store" });
       if (!response.ok) throw new Error(response.status === 401 ? "Invalid admin key" : "Unable to load categories");
       setRows(await response.json());
       setAuthenticated(true);
@@ -33,7 +34,7 @@ export default function AdminCategories() {
     finally { setBusy(false); }
   }
 
-  useEffect(() => { const saved = sessionStorage.getItem("sport-store-admin-key"); if (saved) { setKey(saved); load(saved); } }, []);
+  useEffect(() => { const saved = getAdminSession(); if (saved) { setKey(saved); load(saved); } }, []);
 
   function edit(row: Category) {
     setEditing(row.id);
@@ -45,7 +46,7 @@ export default function AdminCategories() {
   async function save() {
     setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch(API + (editing ? "/api/v1/admin/categories/" + editing : "/api/v1/admin/categories"), {
+      const response = await adminFetch(API + (editing ? "/api/v1/admin/categories/" + editing : "/api/v1/admin/categories"), {
         method: editing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", "X-Admin-Key": key },
         body: JSON.stringify(draft),
@@ -61,7 +62,7 @@ export default function AdminCategories() {
     if (!window.confirm(ar ? "هل تريد حذف هذا التصنيف؟" : "Delete this category?")) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch(API + "/api/v1/admin/categories/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } });
+      const response = await adminFetch(API + "/api/v1/admin/categories/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } });
       if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.message || (ar ? "تعذر حذف التصنيف. قد يحتوي على منتجات." : "Unable to delete category. It may contain products.")); }
       setNotice(ar ? "تم حذف التصنيف." : "Category deleted."); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Delete failed"); }
@@ -75,7 +76,7 @@ export default function AdminCategories() {
   return <main className="min-h-screen bg-[#f5f5f2]"><StorefrontHeader /><div className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
     <p className="text-[10px] font-black uppercase tracking-[.2em] text-[#719b3f]">SPORT STORE / CATEGORIES</p>
     <h1 className="mt-3 text-4xl font-black">{ar ? "إدارة التصنيفات" : "Category management"}</h1>
-    {!authenticated && <section className="mt-7 max-w-lg rounded-2xl border border-black/10 bg-white p-6"><p className="text-sm text-black/55">{ar ? "أدخل مفتاح الإدارة." : "Enter the admin API key."}</p><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="Admin API key" className="mt-4 h-11 w-full rounded-xl border px-3 text-sm" /><button onClick={() => load()} disabled={!key || busy} className="mt-3 h-11 rounded-xl bg-black px-5 text-xs font-bold text-white">{ar ? "دخول" : "Sign in"}</button></section>}
+    {!authenticated && !getAdminSession() && <section className="mt-7 max-w-lg rounded-2xl border border-black/10 bg-white p-6"><p className="text-sm text-black/55">{ar ? "أدخل مفتاح الإدارة." : "Enter the admin API key."}</p><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="Admin API key" className="mt-4 h-11 w-full rounded-xl border px-3 text-sm" /><button onClick={() => load()} disabled={!key || busy} className="mt-3 h-11 rounded-xl bg-black px-5 text-xs font-bold text-white">{ar ? "دخول" : "Sign in"}</button></section>}
     {authenticated && <div className="mt-7 grid gap-6 lg:grid-cols-[380px_1fr]">
       <section className="h-fit rounded-2xl border border-black/10 bg-white p-6"><h2 className="font-black">{editing ? (ar ? "تعديل التصنيف" : "Edit category") : (ar ? "إضافة تصنيف" : "Add category")}</h2>
         <div className="mt-4 grid gap-3">{field(ar ? "الاسم بالإنجليزية" : "English name", draft.name, v => setDraft(x => ({ ...x, name: v })))}{field(ar ? "الاسم بالعربية" : "Arabic name", draft.nameAr || "", v => setDraft(x => ({ ...x, nameAr: v })))}{field("Slug", draft.slug, v => setDraft(x => ({ ...x, slug: v })))}{field(ar ? "الوصف بالإنجليزية" : "English description", draft.description || "", v => setDraft(x => ({ ...x, description: v })))}{field(ar ? "الوصف بالعربية" : "Arabic description", draft.descriptionAr || "", v => setDraft(x => ({ ...x, descriptionAr: v })))}{field(ar ? "رابط الصورة" : "Image URL", draft.imageUrl || "", v => setDraft(x => ({ ...x, imageUrl: v })))}{field(ar ? "ترتيب العرض" : "Sort order", draft.sortOrder, v => setDraft(x => ({ ...x, sortOrder: Number(v) || 0 })), "number")}

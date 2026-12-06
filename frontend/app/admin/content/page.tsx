@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
@@ -17,23 +18,23 @@ export default function AdminContentPage() {
 
   async function load(k = key) {
     setBusy(true); setError("");
-    try { const r = await fetch(API + "/api/v1/admin/content", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load pages"); setRows(await r.json()); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
+    try { const r = await adminFetch(API + "/api/v1/admin/content", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load pages"); setRows(await r.json()); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
     catch (e) { setReady(false); setError(e instanceof Error ? e.message : "Request failed"); }
     finally { setBusy(false); }
   }
-  useEffect(() => { const saved = sessionStorage.getItem("sport-store-admin-key"); if (saved) { setKey(saved); load(saved); } }, []);
+  useEffect(() => { const saved = getAdminSession(); if (saved) { setKey(saved); load(saved); } }, []);
   function edit(row: PageRow) { setEditing(row.id); setDraft({ slug: row.slug, title: row.title, titleAr: row.titleAr || "", body: row.body, bodyAr: row.bodyAr || "", isPublished: row.isPublished }); setError(""); setNotice(""); }
   function reset() { setEditing(null); setDraft(empty); }
   async function save() {
     setBusy(true); setError(""); setNotice("");
-    try { const r = await fetch(API + (editing ? "/api/v1/admin/content/" + editing : "/api/v1/admin/content"), { method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify(draft) }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save page"); } setNotice(ar ? "تم حفظ الصفحة." : "Page saved."); reset(); await load(); }
+    try { const r = await adminFetch(API + (editing ? "/api/v1/admin/content/" + editing : "/api/v1/admin/content"), { method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify(draft) }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save page"); } setNotice(ar ? "تم حفظ الصفحة." : "Page saved."); reset(); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
     finally { setBusy(false); }
   }
   async function remove(row: PageRow) {
     if (!window.confirm(ar ? "حذف هذه الصفحة؟" : "Delete this page?")) return;
     setBusy(true); setError(""); setNotice("");
-    try { const r = await fetch(API + "/api/v1/admin/content/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } }); if (!r.ok) throw new Error("Unable to delete page"); setNotice(ar ? "تم حذف الصفحة." : "Page deleted."); await load(); }
+    try { const r = await adminFetch(API + "/api/v1/admin/content/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } }); if (!r.ok) throw new Error("Unable to delete page"); setNotice(ar ? "تم حذف الصفحة." : "Page deleted."); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Delete failed"); }
     finally { setBusy(false); }
   }
@@ -42,7 +43,7 @@ export default function AdminContentPage() {
 
   return <main className="min-h-screen bg-[#f5f5f2]"><StorefrontHeader /><div className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
     <p className="text-[10px] font-black uppercase tracking-[.2em] text-[#719b3f]">SPORT STORE / CONTENT</p><h1 className="mt-3 text-4xl font-black">{ar ? "إدارة محتوى الصفحات" : "Content management"}</h1>
-    {!ready && <section className="mt-7 max-w-lg rounded-2xl border border-black/10 bg-white p-6"><p className="text-sm text-black/55">{ar ? "أدخل مفتاح الإدارة." : "Enter the admin API key."}</p><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="Admin API key" className="mt-4 h-11 w-full rounded-xl border px-3 text-sm" /><button onClick={() => load()} disabled={!key || busy} className="mt-3 h-11 rounded-xl bg-black px-5 text-xs font-bold text-white">{ar ? "دخول" : "Sign in"}</button></section>}
+    {!ready && !getAdminSession() && <section className="mt-7 max-w-lg rounded-2xl border border-black/10 bg-white p-6"><p className="text-sm text-black/55">{ar ? "أدخل مفتاح الإدارة." : "Enter the admin API key."}</p><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="Admin API key" className="mt-4 h-11 w-full rounded-xl border px-3 text-sm" /><button onClick={() => load()} disabled={!key || busy} className="mt-3 h-11 rounded-xl bg-black px-5 text-xs font-bold text-white">{ar ? "دخول" : "Sign in"}</button></section>}
     {ready && <div className="mt-7 grid gap-6 lg:grid-cols-[420px_1fr]">
       <section className="h-fit rounded-2xl border border-black/10 bg-white p-6"><h2 className="font-black">{editing ? (ar ? "تعديل الصفحة" : "Edit page") : (ar ? "إضافة صفحة" : "Add page")}</h2><div className="mt-4 grid gap-3">
         {field("Slug (about, contact, faq, privacy, terms, returns)", draft.slug, v => setDraft(x => ({ ...x, slug: v })))}

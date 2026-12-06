@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { useLanguage } from "../../../components/language-provider";
 import { History, RefreshCw } from "lucide-react";
@@ -11,11 +12,11 @@ export default function AdminAuditLogsPage() {
   const { language } = useLanguage(); const ar = language === "ar";
   const [rows, setRows] = useState<Audit[]>([]); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   async function load() {
-    const token = sessionStorage.getItem("sport-store-admin-key");
+    const token = getAdminSession();
     if (!token) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch(`${API}/api/v1/admin/audit-logs?take=300`, { headers: { "X-Admin-Key": token }, cache: "no-store" });
+      const response = await adminFetch(`${API}/api/v1/admin/audit-logs?take=300`, { headers: { "X-Admin-Key": token }, cache: "no-store" });
       if (!response.ok) throw new Error(ar ? "تعذر تحميل سجل العمليات." : "Unable to load activity log.");
       setRows(await response.json());
     } catch (e) { setError(e instanceof Error ? e.message : "Request failed"); }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useLanguage } from "../language-provider";
+import { clearAdminSession, getAdminSession } from "../../lib/admin-session";
 import {
   LayoutDashboard, Package, Tags, ClipboardList, Users, TicketPercent,
   Image, FileText, Settings, Languages, LogOut, Menu, Dumbbell, Boxes, Bell, History
@@ -36,7 +37,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
       return;
     }
-    const key = sessionStorage.getItem("sport-store-admin-key");
+    const key = getAdminSession();
     if (!key) {
       router.replace("/admin/login");
       return;
@@ -45,7 +46,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, [pathname, router]);
 
   function signOut() {
-    sessionStorage.removeItem("sport-store-admin-key");
+    clearAdminSession();
     router.replace("/admin/login");
     router.refresh();
   }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "../../../components/language-provider";
+import { saveAdminSession } from "../../../lib/admin-session";
 import { ArrowRight, Dumbbell, Eye, EyeOff, Languages, LockKeyhole, ShieldCheck } from "lucide-react";
 
 const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://sport-store-api.onrender.com").replace(/\/$/, "");
@@ -35,7 +36,7 @@ export default function AdminLoginPage() {
       if (!response.ok) throw new Error(ar ? "تعذر تسجيل الدخول. تحقق من اتصال الخادم." : "Unable to sign in. Check the API service.");
       const data = await response.json() as { token: string; expiresAt: string };
       if (!data.token) throw new Error(ar ? "لم يُرجع الخادم جلسة صالحة." : "The server did not return a valid session.");
-      sessionStorage.setItem("sport-store-admin-key", data.token);
+      saveAdminSession(data.token);
       setPassword("");
       router.replace("/admin/dashboard");
       router.refresh();
