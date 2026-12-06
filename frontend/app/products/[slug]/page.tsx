@@ -14,6 +14,7 @@ type ProductDetails = {
   id: string;
   name: string;
   nameAr?: string | null;
+  brand?: string | null;
   slug: string;
   sku: string;
   description: string;
