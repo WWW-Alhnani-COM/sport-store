@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
@@ -17,23 +18,23 @@ export default function AdminBannersPage() {
 
   async function load(k = key) {
     setBusy(true); setError("");
-    try { const r = await fetch(API + "/api/v1/admin/banners", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load banners"); setRows(await r.json()); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
+    try { const r = await adminFetch(API + "/api/v1/admin/banners", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load banners"); setRows(await r.json()); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
     catch (e) { setReady(false); setError(e instanceof Error ? e.message : "Request failed"); }
     finally { setBusy(false); }
   }
-  useEffect(() => { const saved = sessionStorage.getItem("sport-store-admin-key"); if (saved) { setKey(saved); load(saved); } }, []);
+  useEffect(() => { const saved = getAdminSession(); if (saved) { setKey(saved); load(saved); } }, []);
   function edit(row: Banner) { setEditing(row.id); setDraft({ title: row.title, titleAr: row.titleAr || "", subtitle: row.subtitle || "", subtitleAr: row.subtitleAr || "", imageUrl: row.imageUrl || "", mobileImageUrl: row.mobileImageUrl || "", linkUrl: row.linkUrl || "", sortOrder: row.sortOrder, isActive: row.isActive, startsAt: row.startsAt || null, endsAt: row.endsAt || null }); setError(""); setNotice(""); }
   function reset() { setEditing(null); setDraft(empty); }
   async function save() {
     setBusy(true); setError(""); setNotice("");
-    try { const r = await fetch(API + (editing ? "/api/v1/admin/banners/" + editing : "/api/v1/admin/banners"), { method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify(draft) }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save banner"); } setNotice(ar ? "تم حفظ البنر." : "Banner saved."); reset(); await load(); }
+    try { const r = await adminFetch(API + (editing ? "/api/v1/admin/banners/" + editing : "/api/v1/admin/banners"), { method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify(draft) }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save banner"); } setNotice(ar ? "تم حفظ البنر." : "Banner saved."); reset(); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
     finally { setBusy(false); }
   }
   async function remove(row: Banner) {
     if (!window.confirm(ar ? "حذف هذا البنر؟" : "Delete this banner?")) return;
     setBusy(true); setError(""); setNotice("");
-    try { const r = await fetch(API + "/api/v1/admin/banners/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } }); if (!r.ok) throw new Error("Unable to delete banner"); setNotice(ar ? "تم حذف البنر." : "Banner deleted."); await load(); }
+    try { const r = await adminFetch(API + "/api/v1/admin/banners/" + row.id, { method: "DELETE", headers: { "X-Admin-Key": key } }); if (!r.ok) throw new Error("Unable to delete banner"); setNotice(ar ? "تم حذف البنر." : "Banner deleted."); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Delete failed"); }
     finally { setBusy(false); }
   }
