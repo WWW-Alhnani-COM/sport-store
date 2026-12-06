@@ -15,9 +15,10 @@ type Props = {
   onChange: (value: string | string[]) => void;
   multiple?: boolean;
   maxFiles?: number;
+  transparentOnly?: boolean;
 };
 
-export function ImageUploader({ label, folder, value, onChange, multiple = false, maxFiles = 10 }: Props) {
+export function ImageUploader({ label, folder, value, onChange, multiple = false, maxFiles = 10, transparentOnly = false }: Props) {
   const { language } = useLanguage();
   const ar = language === "ar";
   const [selected, setSelected] = useState<File[]>([]);
@@ -31,8 +32,9 @@ export function ImageUploader({ label, folder, value, onChange, multiple = false
   function choose(files: FileList | null) {
     if (!files) return;
     const picked = Array.from(files);
-    const valid = picked.filter(file => file.size <= MAX_BYTES && ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type));
-    if (valid.length !== picked.length) setError(ar ? "يسمح بصور JPEG وPNG وWebP وGIF بحجم أقصى 10MB للصورة." : "Use JPEG, PNG, WebP or GIF images up to 10MB each.");
+    const allowedTypes = transparentOnly ? ["image/png", "image/webp"] : ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    const valid = picked.filter(file => file.size <= MAX_BYTES && allowedTypes.includes(file.type));
+    if (valid.length !== picked.length) setError(transparentOnly ? (ar ? "للحفاظ على الشفافية، استخدم PNG أو WebP بحجم أقصى 10MB." : "Use transparent PNG or WebP images up to 10MB to preserve transparency.") : (ar ? "يسمح بصور JPEG وPNG وWebP وGIF بحجم أقصى 10MB للصورة." : "Use JPEG, PNG, WebP or GIF images up to 10MB each."));
     else setError("");
     const limited = multiple ? valid.slice(0, Math.max(0, maxFiles - current.length)) : valid.slice(0, 1);
     setPreviews(limited.map(file => URL.createObjectURL(file)));
@@ -78,9 +80,9 @@ export function ImageUploader({ label, folder, value, onChange, multiple = false
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-black/10 bg-white px-3 text-xs font-bold hover:border-[#719b3f]">
           <ImagePlus size={15}/>{ar ? "اختيار من الجهاز" : "Choose from device"}
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple={multiple} onChange={e => choose(e.target.files)} className="sr-only"/>
+          <input type="file" accept={transparentOnly ? "image/png,image/webp" : "image/jpeg,image/png,image/webp,image/gif"} multiple={multiple} onChange={e => choose(e.target.files)} className="sr-only"/>
         </label>
-        <span className="text-[10px] text-black/45">{ar ? "JPEG / PNG / WebP / GIF · حتى 10MB" : "JPEG / PNG / WebP / GIF · up to 10MB"}</span>
+        <span className="text-[10px] text-black/45">{transparentOnly ? (ar ? "PNG / WebP شفافة · حتى 10MB" : "Transparent PNG / WebP · up to 10MB") : (ar ? "JPEG / PNG / WebP / GIF · حتى 10MB" : "JPEG / PNG / WebP / GIF · up to 10MB")}</span>
       </div>
       {(current.length > 0 || previews.length > 0) && <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
         {current.map((url, index) => <div key={url} className="group relative overflow-hidden rounded-xl border border-black/10 bg-white">
