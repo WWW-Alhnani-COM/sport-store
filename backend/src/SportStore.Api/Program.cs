@@ -411,8 +411,9 @@ admin.MapPost("/notifications/broadcast", async (AdminNotificationRequest reques
 {
     if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > 200 ||
         string.IsNullOrWhiteSpace(request.Message) || request.Message.Trim().Length > 2000 ||
-        request.TitleAr?.Length > 200 || request.MessageAr?.Length > 2000)
-        return Results.BadRequest(new { message = "A valid notification title and message are required." });
+        request.TitleAr?.Length > 200 || request.MessageAr?.Length > 2000 ||
+        (request.Type is not null && request.Type.Length > 30))
+        return Results.BadRequest(new { message = "A valid notification title, message and type are required." });
     var customers = await db.Customers.AsNoTracking().Select(x => x.Id).ToListAsync(ct);
     if (customers.Count == 0)
         return Results.Conflict(new { message = "There are no registered customers to notify." });
@@ -631,6 +632,14 @@ admin.MapPut("/orders/{id:guid}/status", async (Guid id, OrderStatusRequest requ
         }
     }
     order.UpdateStatus(request.Status);
+    var customer = await db.Customers.SingleOrDefaultAsync(x => x.Email == order.CustomerEmail, ct);
+    if (customer is not null)
+    {
+        db.StoreNotifications.Add(new SportStore.Domain.Operations.StoreNotification(
+            customer.Id, "Order status updated", "تم تحديث حالة الطلب",
+            $"Your order {order.OrderNumber} is now {order.Status}.",
+            $"تم تحديث حالة طلبك رقم {order.OrderNumber} إلى {order.Status}.", "Order"));
+    }
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 });
