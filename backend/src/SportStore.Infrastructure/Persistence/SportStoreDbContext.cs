@@ -238,6 +238,7 @@ public sealed class SportStoreDbContext(DbContextOptions<SportStoreDbContext> op
             entity.ToTable("products");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Name).HasMaxLength(220).IsRequired();
+            entity.Property(x => x.Brand).HasMaxLength(80).IsRequired();
             entity.Property(x => x.NameAr).HasMaxLength(220);
             entity.Property(x => x.Slug).HasMaxLength(240).IsRequired();
             entity.Property(x => x.Sku).HasMaxLength(80).IsRequired();
