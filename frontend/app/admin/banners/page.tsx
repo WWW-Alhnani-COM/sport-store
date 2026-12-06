@@ -4,6 +4,7 @@ import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
+import { ImageUploader } from "../../../components/admin/image-uploader";
 
 const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://sport-store-api.onrender.com").replace(/\/$/, "");
 type Banner = { id: string; title: string; titleAr?: string | null; subtitle?: string | null; subtitleAr?: string | null; imageUrl?: string | null; mobileImageUrl?: string | null; linkUrl?: string | null; sortOrder: number; isActive: boolean; startsAt?: string | null; endsAt?: string | null };
@@ -49,8 +50,8 @@ export default function AdminBannersPage() {
         {field(ar ? "العنوان بالعربية" : "Arabic title", draft.titleAr || "", v => setDraft(x => ({ ...x, titleAr: v })))}
         {field(ar ? "الوصف بالإنجليزية" : "English subtitle", draft.subtitle || "", v => setDraft(x => ({ ...x, subtitle: v })))}
         {field(ar ? "الوصف بالعربية" : "Arabic subtitle", draft.subtitleAr || "", v => setDraft(x => ({ ...x, subtitleAr: v })))}
-        {field(ar ? "رابط صورة سطح المكتب" : "Desktop image URL", draft.imageUrl || "", v => setDraft(x => ({ ...x, imageUrl: v })))}
-        {field(ar ? "رابط صورة الهاتف" : "Mobile image URL", draft.mobileImageUrl || "", v => setDraft(x => ({ ...x, mobileImageUrl: v })))}
+        <ImageUploader label={ar ? "صورة البنر لسطح المكتب" : "Desktop banner image"} folder="banners" value={draft.imageUrl || ""} onChange={v => setDraft(x => ({ ...x, imageUrl: String(v) }))} />
+        <ImageUploader label={ar ? "صورة البنر للهاتف" : "Mobile banner image"} folder="banners" value={draft.mobileImageUrl || ""} onChange={v => setDraft(x => ({ ...x, mobileImageUrl: String(v) }))} />
         {field(ar ? "رابط الانتقال" : "Link URL", draft.linkUrl || "", v => setDraft(x => ({ ...x, linkUrl: v })))}
         {field(ar ? "ترتيب العرض" : "Sort order", draft.sortOrder, v => setDraft(x => ({ ...x, sortOrder: Number(v) || 0 })), "number")}
         <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={draft.isActive} onChange={e => setDraft(x => ({ ...x, isActive: e.target.checked }))} />{ar ? "بنر نشط" : "Active banner"}</label>
