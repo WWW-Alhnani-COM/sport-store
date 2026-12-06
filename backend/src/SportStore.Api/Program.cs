@@ -213,7 +213,9 @@ admin.AddEndpointFilter(async (context, next) =>
             var userAgent = http.Request.Headers.UserAgent.ToString();
             db.AdminAuditLogs.Add(new SportStore.Domain.Operations.AdminAuditLog(
                 actorEmail, action, http.Request.Method, path.Length > 500 ? path[..500] : path,
-                http.Response.StatusCode, http.Connection.RemoteIpAddress?.ToString(),
+                result is IStatusCodeHttpResult statusResult && statusResult.StatusCode.HasValue
+                    ? statusResult.StatusCode.Value : http.Response.StatusCode,
+                http.Connection.RemoteIpAddress?.ToString(),
                 userAgent.Length > 500 ? userAgent[..500] : userAgent));
             await db.SaveChangesAsync(http.RequestAborted);
         }
