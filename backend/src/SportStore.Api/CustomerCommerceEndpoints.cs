@@ -360,9 +360,36 @@ public static class CustomerCommerceEndpoints
                 }
             }
             db.Orders.Add(order);
+            db.StoreNotifications.Add(new StoreNotification(customer.Id,
+                "Order received", "تم استلام طلبك",
+                $"Your order {order.OrderNumber} has been received and is awaiting payment confirmation.",
+                $"تم استلام طلبك رقم {order.OrderNumber} وهو بانتظار تأكيد الدفع.", "Order"));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Results.Created($"/api/v1/account/orders", new { order.Id, order.OrderNumber, order.Status, order.PaymentStatus, order.Currency, order.Subtotal, order.ShippingAmount, order.DiscountAmount, order.CouponCode, order.Total, order.CreatedAt, order.ShippingRecipientName, order.ShippingPhone, order.ShippingAddressLine1, order.ShippingAddressLine2, order.ShippingCity, order.ShippingRegion, order.ShippingPostalCode, order.ShippingCountry });
+        });
+
+        account.MapGet("/notifications", async Task<IResult> (HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            return Results.Ok(await db.StoreNotifications.AsNoTracking()
+                .Where(x => x.CustomerId == id)
+                .OrderByDescending(x => x.CreatedAt)
+                .Take(100)
+                .Select(x => new { x.Id, x.Title, x.TitleAr, x.Message, x.MessageAr, x.Type, x.IsRead, x.CreatedAt })
+                .ToListAsync(ct));
+        });
+
+        account.MapPut("/notifications/{notificationId:guid}/read", async Task<IResult> (Guid notificationId, HttpContext http, SportStoreDbContext db, IConfiguration config, CancellationToken ct) =>
+        {
+            var id = Tokens.ReadCustomerId(http, config);
+            if (id is null) return Results.Unauthorized();
+            var notification = await db.StoreNotifications.SingleOrDefaultAsync(x => x.Id == notificationId && x.CustomerId == id, ct);
+            if (notification is null) return Results.NotFound();
+            notification.MarkRead();
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
         });
 
         return endpoints;
