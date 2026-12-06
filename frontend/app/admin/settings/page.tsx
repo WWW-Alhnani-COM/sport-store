@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { StorefrontHeader } from "../../../components/storefront-header";
 import { useLanguage } from "../../../components/language-provider";
@@ -14,15 +15,15 @@ export default function AdminSettingsPage() {
   const [ready, setReady] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   async function load(k = key) {
     setBusy(true); setError("");
-    try { const r = await fetch(API + "/api/v1/admin/settings", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load settings"); setSettings({ ...empty, ...await r.json() }); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
+    try { const r = await adminFetch(API + "/api/v1/admin/settings", { headers: { "X-Admin-Key": k }, cache: "no-store" }); if (!r.ok) throw new Error(r.status === 401 ? "Invalid admin key" : "Unable to load settings"); setSettings({ ...empty, ...await r.json() }); setReady(true); sessionStorage.setItem("sport-store-admin-key", k); }
     catch (e) { setReady(false); setError(e instanceof Error ? e.message : "Request failed"); }
     finally { setBusy(false); }
   }
-  useEffect(() => { const saved = sessionStorage.getItem("sport-store-admin-key"); if (saved) { setKey(saved); load(saved); } }, []);
+  useEffect(() => { const saved = getAdminSession(); if (saved) { setKey(saved); load(saved); } }, []);
   function change<K extends keyof Settings>(field: K, value: Settings[K]) { setSettings(s => ({ ...s, [field]: value })); }
   async function save() {
     setBusy(true); setError(""); setNotice("");
-    try { const r = await fetch(API + "/api/v1/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify({ ...settings, freeShippingThreshold: settings.freeShippingThreshold === null || settings.freeShippingThreshold === undefined ? null : Number(settings.freeShippingThreshold) }) }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save settings"); } setNotice(ar ? "تم حفظ إعدادات المتجر." : "Store settings saved."); await load(); }
+    try { const r = await adminFetch(API + "/api/v1/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json", "X-Admin-Key": key }, body: JSON.stringify({ ...settings, freeShippingThreshold: settings.freeShippingThreshold === null || settings.freeShippingThreshold === undefined ? null : Number(settings.freeShippingThreshold) }) }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || "Unable to save settings"); } setNotice(ar ? "تم حفظ إعدادات المتجر." : "Store settings saved."); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
     finally { setBusy(false); }
   }
