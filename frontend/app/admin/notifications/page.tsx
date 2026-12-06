@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { useLanguage } from "../../../components/language-provider";
 import { Bell, Send, RefreshCw } from "lucide-react";
 
