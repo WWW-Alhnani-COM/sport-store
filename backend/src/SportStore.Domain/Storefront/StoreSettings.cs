@@ -6,6 +6,7 @@ public sealed class StoreSettings
     public string StoreName { get; private set; } = "SPORT STORE";
     public string? StoreNameAr { get; private set; }
     public string? LogoUrl { get; private set; }
+    public string? HeroImageUrl { get; private set; }
     public string? SupportEmail { get; private set; }
     public string? SupportPhone { get; private set; }
     public string? WhatsAppNumber { get; private set; }
@@ -20,7 +21,7 @@ public sealed class StoreSettings
 
     public void Update(string storeName, string? storeNameAr, string? logoUrl, string? supportEmail,
         string? supportPhone, string? whatsAppNumber, string defaultCurrency, decimal defaultShippingFee,
-        decimal? freeShippingThreshold, string? shippingNotice, string? shippingNoticeAr)
+        decimal? freeShippingThreshold, string? shippingNotice, string? shippingNoticeAr, string? heroImageUrl = null)
     {
         StoreName = storeName.Trim();
         StoreNameAr = string.IsNullOrWhiteSpace(storeNameAr) ? null : storeNameAr.Trim();
@@ -33,6 +34,7 @@ public sealed class StoreSettings
         FreeShippingThreshold = freeShippingThreshold;
         ShippingNotice = string.IsNullOrWhiteSpace(shippingNotice) ? null : shippingNotice.Trim();
         ShippingNoticeAr = string.IsNullOrWhiteSpace(shippingNoticeAr) ? null : shippingNoticeAr.Trim();
+        HeroImageUrl = string.IsNullOrWhiteSpace(heroImageUrl) ? null : heroImageUrl.Trim();
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 }
