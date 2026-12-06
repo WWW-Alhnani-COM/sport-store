@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import { useLanguage } from "../../../components/language-provider";
 import { ClipboardList, PackagePlus, RefreshCw, ShieldCheck } from "lucide-react";
@@ -21,9 +22,9 @@ export default function AdminOperationsPage() {
   try {
    const h={"X-Admin-Key":k};
    const [p,m,o]=await Promise.all([
-    fetch(`${API}/api/v1/admin/products`,{headers:h,cache:"no-store"}),
-    fetch(`${API}/api/v1/admin/inventory/movements`,{headers:h,cache:"no-store"}),
-    fetch(`${API}/api/v1/admin/orders`,{headers:h,cache:"no-store"})
+    adminFetch(`${API}/api/v1/admin/products`,{headers:h,cache:"no-store"}),
+    adminFetch(`${API}/api/v1/admin/inventory/movements`,{headers:h,cache:"no-store"}),
+    adminFetch(`${API}/api/v1/admin/orders`,{headers:h,cache:"no-store"})
    ]);
    if([p,m,o].some(r=>r.status===401)) throw new Error(ar?"مفتاح الإدارة غير صحيح.":"Invalid admin key.");
    if(!p.ok||!m.ok||!o.ok) throw new Error(ar?"تعذر تحميل بيانات العمليات.":"Unable to load operations data.");
@@ -31,11 +32,11 @@ export default function AdminOperationsPage() {
   } catch(e) {setReady(false);setError(e instanceof Error?e.message:"Request failed");} finally {setBusy(false);}
  }
  // Restore the admin credential saved by the product-management login and load this page automatically.
- useEffect(()=>{const saved=sessionStorage.getItem("sport-store-admin-key");if(saved){setKey(saved);void load(saved);}},[]);
+ useEffect(()=>{const saved=getAdminSession();if(saved){setKey(saved);void load(saved);}},[]);
  async function adjust() {
   setBusy(true);setError("");
   try {
-   const r=await fetch(`${API}/api/v1/admin/inventory/adjustments`,{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({productId,quantityChange:Number(change),reason,note})});
+   const r=await adminFetch(`${API}/api/v1/admin/inventory/adjustments`,{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({productId,quantityChange:Number(change),reason,note})});
    if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.message||"Adjustment failed");}
    await load();setNote("");
   } catch(e){setError(e instanceof Error?e.message:"Adjustment failed");}finally{setBusy(false);}
@@ -43,7 +44,7 @@ export default function AdminOperationsPage() {
  async function updateOrder(id:string,status:string) {
   setBusy(true);setError("");
   try {
-   const r=await fetch(`${API}/api/v1/admin/orders/${id}/status`,{method:"PUT",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({status})});
+   const r=await adminFetch(`${API}/api/v1/admin/orders/${id}/status`,{method:"PUT",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({status})});
    if(!r.ok)throw new Error(ar?"تعذر تحديث حالة الطلب.":"Could not update order status.");
    await load();
   } catch(e){setError(e instanceof Error?e.message:"Update failed");}finally{setBusy(false);}
