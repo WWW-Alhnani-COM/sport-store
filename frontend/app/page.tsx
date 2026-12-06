@@ -19,14 +19,16 @@ export default function HomePage() {
   const ar = language === "ar";
   const [categories, setCategories] = useState<Category[]>([]);
   const [featured, setFeatured] = useState<Product[]>([]);
-  const [banners, setBanners] = useState<Banner[]>([]);\n  const [heroImageUrl, setHeroImageUrl] = useState<string | null>(null);
+  const [banners, setBanners] = useState<Banner[]>([]);
+  const [heroImageUrl, setHeroImageUrl] = useState<string | null>(null);
   const [catalogError, setCatalogError] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
       fetch(API + "/api/v1/categories", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) throw new Error("Categories unavailable"); return await response.json() as Category[]; }),
       fetch(API + "/api/v1/products?sort=featured&page=1&pageSize=8", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) throw new Error("Products unavailable"); return await response.json() as ProductResponse; }),
-      fetch(API + "/api/v1/storefront/banners", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) return [] as Banner[]; return await response.json() as Banner[]; }),\n      fetch(API + "/api/v1/storefront/config", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) return {} as StorefrontConfig; return await response.json() as StorefrontConfig; }),
+      fetch(API + "/api/v1/storefront/banners", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) return [] as Banner[]; return await response.json() as Banner[]; }),
+      fetch(API + "/api/v1/storefront/config", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) return {} as StorefrontConfig; return await response.json() as StorefrontConfig; }),
     ]).then(([categoryRows, productRows, bannerRows, config]) => { setCategories(categoryRows); setFeatured(productRows.items || []); setBanners(bannerRows || []); setHeroImageUrl(config.heroImageUrl || null); })
       .catch(error => { if (error instanceof Error && error.name !== "AbortError") setCatalogError(true); });
     return () => controller.abort();
