@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch, getAdminSession } from "../../../lib/admin-session";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useLanguage } from "../../../components/language-provider";
@@ -15,11 +16,11 @@ export default function AdminNotificationsPage() {
   const [message, setMessage] = useState(""); const [messageAr, setMessageAr] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   async function load() {
-    const token = sessionStorage.getItem("sport-store-admin-key");
+    const token = getAdminSession();
     if (!token) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch(`${API}/api/v1/admin/notifications?take=200`, { headers: { "X-Admin-Key": token }, cache: "no-store" });
+      const response = await adminFetch(`${API}/api/v1/admin/notifications?take=200`, { headers: { "X-Admin-Key": token }, cache: "no-store" });
       if (!response.ok) throw new Error(ar ? "تعذر تحميل الإشعارات." : "Unable to load notifications.");
       setRows(await response.json());
     } catch (e) { setError(e instanceof Error ? e.message : "Request failed"); }
@@ -28,11 +29,11 @@ export default function AdminNotificationsPage() {
   useEffect(() => { void load(); }, []);
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const token = sessionStorage.getItem("sport-store-admin-key");
+    const token = getAdminSession();
     if (!token) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch(`${API}/api/v1/admin/notifications/broadcast`, {
+      const response = await adminFetch(`${API}/api/v1/admin/notifications/broadcast`, {
         method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Key": token },
         body: JSON.stringify({ title, titleAr: titleAr || null, message, messageAr: messageAr || null, type: "Announcement" })
       });
