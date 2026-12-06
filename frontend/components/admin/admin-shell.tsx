@@ -64,7 +64,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         {links.map(item => {
           const active = item.href === "/admin" ? pathname === "/admin" : pathname === item.href || pathname.startsWith(item.href + "/");
           const Icon = item.icon;
-          return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[12px] font-semibold transition ${active ? "bg-[#b7f36b] text-[#101010] shadow-sm" : "text-[#b7f36b] hover:bg-white/10 hover:text-[#d2ff9c]"}`}>
+          return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[12px] font-semibold transition ${active ? "bg-[#b7f36b] !text-[#101010] shadow-sm [&_span]:!text-[#101010] [&_svg]:!text-[#101010]" : "!text-[#b7f36b] hover:bg-white/10 hover:!text-[#d2ff9c] [&_span]:!text-[#b7f36b] [&_svg]:!text-[#b7f36b] hover:[&_span]:!text-[#d2ff9c] hover:[&_svg]:!text-[#d2ff9c]"}`}>
             <Icon size={17}/><span>{ar ? item.ar : item.en}</span>{active && <span className="ms-auto h-1.5 w-1.5 rounded-full bg-[#101010]"/>}
           </Link>;
         })}
