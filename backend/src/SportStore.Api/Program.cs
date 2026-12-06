@@ -129,7 +129,7 @@ v1.MapGet("/categories/{slug}", async (string slug, SportStoreDbContext db, Canc
     var category = await db.Categories.AsNoTracking()
         .Where(x => x.IsActive && x.Slug == slug)
         .Select(x => new {
-            x.Id, x.Name, x.NameAr, x.Brand, x.Slug, x.Description, x.DescriptionAr, x.ImageUrl
+            x.Id, x.Name, x.NameAr, x.Slug, x.Description, x.DescriptionAr, x.ImageUrl
         })
         .SingleOrDefaultAsync(cancellationToken);
     return category is null ? Results.NotFound() : Results.Ok(category);
